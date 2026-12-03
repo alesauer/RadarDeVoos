@@ -15,6 +15,7 @@ from ..services.radars import (
     set_radar_status,
     update_radar,
 )
+from ..services.history import normalize_days, radar_history
 from ..services.monitoring import radar_reference
 from .utils import current_user_or_404, error
 
@@ -170,6 +171,15 @@ def activity(radar_id: int):
         opportunities=[o.to_dict() for o in opportunities],
         reference=reference.to_dict() if reference else None,
     )
+
+
+@radars_bp.get("/<int:radar_id>/history")
+@jwt_required()
+def history(radar_id: int):
+    """Histórico de preços do radar (gráfico de tendência e média)."""
+    radar = _own_radar(radar_id)
+    days = normalize_days(request.args.get("days"))
+    return jsonify(radar_history(radar, current_app.config, days))
 
 
 @radars_bp.post("/<int:radar_id>/run")

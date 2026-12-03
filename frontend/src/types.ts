@@ -130,3 +130,27 @@ export type RadarList = {
   limits: RadarLimits
   search_enabled?: boolean
 }
+
+export type HistoryPoint = { day: string; min: number; avg: number; count: number }
+export type RoutePoint = { day: string; min: number; median: number }
+export type Trend = { direction: 'down' | 'up' | 'stable' | 'unknown'; percent: number | null }
+
+export type PriceHistory = {
+  days: number
+  allowed_days: number[]
+  currency: string
+  series: HistoryPoint[]
+  route_series: RoutePoint[]
+  stats: {
+    current: number | null
+    current_day: string | null
+    average: number | null
+    average_of_daily_min: number | null
+    lowest: { price: number; day: string } | null
+    highest: { price: number; day: string } | null
+    observations: number
+    trend: Trend
+  }
+  reference: PriceReference | null
+  max_price: number | null
+}

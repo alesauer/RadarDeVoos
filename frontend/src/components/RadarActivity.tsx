@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError } from '../api'
 import { formatDate, formatDateTime, formatMoney } from '../format'
+import PriceHistory from './PriceHistory'
 import type { Opportunity, RadarActivity as Activity, RadarRun } from '../types'
 
 export const CATEGORY_LABELS: Record<string, string> = {
@@ -47,6 +48,7 @@ export default function RadarActivity({ radarId }: { radarId: number }) {
           ? `Média de referência: ${formatMoney(ref.average)} (${ref.observations} preços em ${ref.distinct_days} dias, últimos ${ref.window_days} dias).`
           : `Média ainda insuficiente (${ref?.observations ?? 0} preços em ${ref?.distinct_days ?? 0} dias; precisa de 10 em 7 dias). Por enquanto só o preço máximo vale.`}
       </p>
+      <PriceHistory radarId={radarId} />
       <h3 className="small">Ofertas encontradas</h3>
       {data.opportunities.length === 0 ? (
         <p className="muted small">Nenhuma oferta dentro do seu critério ainda.</p>

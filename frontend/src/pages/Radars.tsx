@@ -121,7 +121,7 @@ export default function Radars() {
               </dl>
               <div className="radar-actions">
                 <button type="button" className="btn btn-secondary btn-sm" aria-expanded={openId === r.id} onClick={() => setOpenId(openId === r.id ? null : r.id)}>
-                  {openId === r.id ? 'Fechar ofertas' : `Ver ofertas (${r.opportunities ?? 0})`}
+                  {openId === r.id ? 'Fechar detalhes' : `Preços e ofertas (${r.opportunities ?? 0})`}
                 </button>
                 {r.status === 'active' && (
                   <button type="button" className="btn btn-secondary btn-sm" disabled={busyId === r.id || data.search_enabled === false} onClick={() => runNow(r)}>Buscar agora</button>
