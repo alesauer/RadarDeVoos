@@ -1,0 +1,81 @@
+name: radar
+
+x-backend: &backend
+  build: ./backend
+  image: radar-backend
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    database:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  networks: [internal]
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: /api
+    image: radar-frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    # Porta só em 127.0.0.1 para uso local; em produção o Traefik do Dokploy roteia.
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:80"
+    networks: [internal]
+
+  backend:
+    <<: *backend
+    environment:
+      RUN_MIGRATIONS: "1"
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-5000}:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.celery_app", "worker", "--loglevel=INFO"]
+
+  scheduler:
+    <<: *backend
+    # Instância única: não escalar, para não duplicar agendamentos.
+    command: ["celery", "-A", "app.celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [internal]
+
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-radar}
+      POSTGRES_USER: ${POSTGRES_USER:-radar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [internal]
+
+volumes:
+  pgdata:
+
+networks:
+  internal:
