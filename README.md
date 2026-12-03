@@ -35,7 +35,7 @@ docker compose up -d --build
 | App (frontend + proxy para `/api`) | http://localhost:8080 |
 | API direta | http://localhost:5000/api/health |
 
-As portas são publicadas apenas em `127.0.0.1`. PostgreSQL e Redis não têm porta publicada.
+As portas são publicadas apenas em `127.0.0.1`, pelo `docker-compose.override.yml` (carregado só localmente; o Dokploy usa apenas o `docker-compose.yml`). PostgreSQL e Redis não têm porta publicada.
 
 ### Health-checks
 
