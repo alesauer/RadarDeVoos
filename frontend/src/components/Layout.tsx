@@ -59,6 +59,7 @@ export default function Layout() {
             {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className="btn btn-link btn-sm">{l.label}</NavLink>)}
           </nav>
         )}
+        {!user && <a href="#entrar" className="btn btn-primary btn-sm">Entrar</a>}
         {user && (
           <div className="account">
             {canInstall && <button type="button" className="btn btn-secondary btn-sm hide-mobile" onClick={install}>Instalar app</button>}
@@ -68,7 +69,7 @@ export default function Layout() {
         )}
       </header>
       {!online && <p className="offline-banner" role="status">Sem internet. Mostrando o que já estava carregado; as ações voltam quando a conexão voltar.</p>}
-      <main className={`page ${user ? 'has-tabbar' : ''}`}>
+      <main className={`page ${user ? 'has-tabbar' : 'page-landing'}`}>
         {user && <InstallBanner />}
         <Outlet />
       </main>
