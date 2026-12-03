@@ -32,6 +32,8 @@ class User(db.Model):
     #: Número em E.164 sem o "+" (ex.: 5511987654321), como a Evolution espera.
     whatsapp_phone: Mapped[str | None] = mapped_column(String(20))
     #: Só administradores: avisar quando o consumo da Ignav chegar perto do teto mensal.
+    #: Resumo no WhatsApp após cada consulta, com o menor preço de cada data, mesmo sem oferta.
+    notify_whatsapp_every_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     notify_budget_alert: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     radars = relationship("Radar", back_populates="user", cascade="all, delete-orphan", passive_deletes=True)
@@ -47,5 +49,6 @@ class User(db.Model):
             "notify_whatsapp": self.notify_whatsapp,
             "whatsapp_phone": self.whatsapp_phone,
             "notify_budget_alert": self.notify_budget_alert,
+            "notify_whatsapp_every_run": self.notify_whatsapp_every_run,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }

@@ -29,6 +29,7 @@ def _payload(user) -> dict:
         "profile": {"name": user.name, "email": user.email, "avatar_url": user.avatar_url, "is_admin": is_admin(user)},
         "preferences": {
             "notify_budget_alert": user.notify_budget_alert,
+            "notify_whatsapp_every_run": user.notify_whatsapp_every_run,
             "notify_email": user.notify_email,
             "notify_whatsapp": user.notify_whatsapp,
             "whatsapp_phone": user.whatsapp_phone,
@@ -70,10 +71,10 @@ def update_preferences():
                 user.whatsapp_phone = phone
         else:
             user.whatsapp_phone = None
-    for field in ("notify_email", "notify_whatsapp"):
+    for field in ("notify_email", "notify_whatsapp", "notify_whatsapp_every_run"):
         if field in data:
             user.__setattr__(field, bool(data[field]))
-    if user.notify_whatsapp and not user.whatsapp_phone and "whatsapp_phone" not in errors:
+    if (user.notify_whatsapp or user.notify_whatsapp_every_run) and not user.whatsapp_phone and "whatsapp_phone" not in errors:
         errors["whatsapp_phone"] = "Informe o número para receber avisos no WhatsApp."
     if errors:
         db.session.rollback()

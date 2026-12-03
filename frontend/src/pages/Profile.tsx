@@ -58,6 +58,7 @@ export default function Profile() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState(true)
   const [whatsapp, setWhatsapp] = useState(false)
+  const [everyRun, setEveryRun] = useState(false)
   const [phone, setPhone] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
@@ -68,6 +69,7 @@ export default function Profile() {
     setName(d.profile.name ?? '')
     setEmail(d.preferences.notify_email)
     setWhatsapp(d.preferences.notify_whatsapp)
+    setEveryRun(d.preferences.notify_whatsapp_every_run)
     setPhone(formatPhone(d.preferences.whatsapp_phone))
   }
 
@@ -83,7 +85,7 @@ export default function Profile() {
     setBusy(true); setErrors({}); setMessage(null)
     try {
       apply(await api.patch<Preferences>('/v1/me/preferences', {
-        name, notify_email: email, notify_whatsapp: whatsapp, whatsapp_phone: phone,
+        name, notify_email: email, notify_whatsapp: whatsapp, notify_whatsapp_every_run: everyRun, whatsapp_phone: phone,
       }))
       setMessage({ ok: true, text: 'Perfil salvo.' })
     } catch (err) {
@@ -147,6 +149,13 @@ export default function Profile() {
             Receber no WhatsApp
           </label>
           {!available.whatsapp && <p className="muted small">O WhatsApp ainda não está configurado no servidor.</p>}
+        </div>
+        <div className="field">
+          <label className="check">
+            <input type="checkbox" checked={everyRun} onChange={(e) => setEveryRun(e.target.checked)} />
+            Mandar no WhatsApp o preço de cada consulta, mesmo sem oferta
+          </label>
+          <p className="muted small">Depois de cada consulta, você recebe o menor preço de cada data pesquisada. Quando há oferta, vai só a mensagem da oferta.</p>
         </div>
         <div className="field">
           <label htmlFor="phone">Número do WhatsApp</label>

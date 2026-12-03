@@ -271,3 +271,60 @@ def send_test(user: User, channel: str, cfg: Mapping[str, Any]) -> None:
         if not user.whatsapp_phone:
             raise ChannelError("Cadastre seu número de WhatsApp primeiro.", retryable=False)
         build_evolution_client(cfg).send_text(user.whatsapp_phone, text)
+
+
+# Resumo de cada consulta (WhatsApp) ---------------------------------------------------
+
+
+def compose_run_summary(radar: Radar, prices: list[dict], app_url: str) -> str:
+    pax = radar.adults + radar.children + radar.infants_on_lap
+    best = min(prices, key=lambda p: p["price"])
+    lines = [f"*🔎 {_route(radar)}{' · ' + radar.name if radar.name else ''}*",
+             f"Menor preço agora: *{brl(best['price'])}* (total para {pax} passageiro{'s' if pax > 1 else ''})", ""]
+    for p in sorted(prices, key=lambda p: (p["departure"], p["return"] or p["departure"])):
+        when = fmt_date(p["departure"]) + (f" a {fmt_date(p['return'])}" if p["return"] else "")
+        stops = "direto" if not p.get("stops") else f"{p['stops']} escala" + ("s" if p["stops"] > 1 else "")
+        extra = " · ".join(x for x in (p.get("carrier"), stops) if x)
+        lines.append(f"• {when}: {brl(p['price'])}" + (f" ({extra})" if extra else ""))
+    criteria = []
+    if radar.max_price is not None:
+        criteria.append(f"até {brl(radar.max_price)}")
+    if radar.discount_percent is not None:
+        criteria.append(f"{radar.discount_percent}% abaixo da média")
+    ref = next((p["reference"] for p in prices if p.get("reference")), None)
+    lines.append("")
+    if ref:
+        lines.append(f"Média de referência: {brl(ref)}")
+    if criteria:
+        within = radar.max_price is not None and best["price"] <= radar.max_price
+        lines.append(f"Seu critério: {' ou '.join(criteria)}" + (" ✅ dentro" if within else ""))
+    if app_url:
+        lines.append(app_url)
+    return "\n".join(lines)
+
+
+def create_run_summary(radar: Radar, run: RadarRun, prices: list[dict], cfg: Mapping[str, Any],
+                       *, skip_if_offer_sent: bool = True) -> int | None:
+    """Cria o resumo da execução no WhatsApp, se o usuário pediu. Devolve o id a enviar."""
+    if not prices:
+        return None
+    user = db.session.get(User, radar.user_id)
+    if not user or not user.notify_whatsapp_every_run or not user.whatsapp_phone:
+        return None
+    if skip_if_offer_sent and db.session.query(Notification.id).filter_by(
+        dedupe_key=f"run:{run.id}:{NotificationChannel.WHATSAPP}"
+    ).first():
+        return None  # a mensagem de oferta desta execução já leva os preços
+    key = f"run:{run.id}:whatsapp_summary"
+    if db.session.query(Notification.id).filter_by(dedupe_key=key).first():
+        return None
+    notif = Notification(
+        user_id=user.id, radar_id=radar.id, run_id=run.id, channel=NotificationChannel.WHATSAPP, dedupe_key=key,
+        recipient=user.whatsapp_phone, subject=f"Consulta {_route(radar)}",
+        body_text=compose_run_summary(radar, prices, cfg.get("APP_URL") or ""),
+    )
+    if not channel_configured(NotificationChannel.WHATSAPP, cfg):
+        notif.status, notif.error = NotificationStatus.SKIPPED, "Canal não configurado no servidor."
+    db.session.add(notif)
+    db.session.commit()
+    return notif.id if notif.status == NotificationStatus.PENDING else None

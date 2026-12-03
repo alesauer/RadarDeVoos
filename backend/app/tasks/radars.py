@@ -12,7 +12,7 @@ from ..extensions import db
 from ..models import Radar, RadarStatus
 from ..services.fare_cache import build_monitoring_ignav
 from ..services.monitoring import execute_radar, purge_old_data
-from ..services.notifications import RetryLater, create_run_notifications, deliver
+from ..services.notifications import RetryLater, create_run_notifications, create_run_summary, deliver
 from ..services.usage import create_budget_alerts
 
 log = logging.getLogger(__name__)
@@ -62,6 +62,9 @@ def run_radar(radar_id: int) -> dict:
     service, billing = build_monitoring_ignav(cfg)
     result = execute_radar(radar, service, cfg, billing=billing)
     ids = create_run_notifications(radar, result.run, result.notify, service, cfg, billing=billing)
+    summary_id = create_run_summary(radar, result.run, result.prices, cfg)
+    if summary_id:
+        ids.append(summary_id)
     try:
         ids += create_budget_alerts(cfg)
     except Exception:  # noqa: BLE001 - o aviso de consumo nunca derruba a execução

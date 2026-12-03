@@ -325,3 +325,24 @@ def test_purge_old_data(app, cfg):
     db.session.commit()
     counts = purge_old_data(NOW)
     assert counts["price_observations"] == 1 and counts["radar_runs"] == 1
+
+
+def test_whatsapp_summary_every_run(app, cfg, mocked):
+    from app.services.notifications import create_run_summary
+
+    user = make_user(notify_whatsapp_every_run=True, whatsapp_phone="5531995041816")
+    radar = make_radar(user, max_price=Decimal("100"))
+    mocked.post(f"{IGNAV}/fares/one-way", json=one_way_response(itinerary(450.0), itinerary(520.0, flight="9")))
+    mocked.post(f"{EVO}/message/sendText/radar", json={"key": {"id": "wa_1"}})
+    result, service, billing = run(radar, cfg)
+    assert result.notify == []  # sem oferta no critério
+    nid = create_run_summary(radar, result.run, result.prices, cfg)
+    note = db.session.get(Notification, nid)
+    assert "R$ 450,00" in note.body_text and "até R$ 100,00" in note.body_text
+    assert create_run_summary(radar, result.run, result.prices, cfg) is None  # não duplica
+    assert deliver(nid, cfg) == NotificationStatus.SENT
+
+    user.notify_whatsapp_every_run = False
+    db.session.commit()
+    result2, _, _ = run(radar, cfg)
+    assert create_run_summary(radar, result2.run, result2.prices, cfg) is None

@@ -224,6 +224,8 @@ class RunResult:
     run: RadarRun
     notify: list[Opportunity] = field(default_factory=list)
     references: dict[str, Reference] = field(default_factory=dict)
+    #: Menor preço em BRL de cada combinação consultada (para o resumo da execução).
+    prices: list[dict] = field(default_factory=list)
 
 
 def monthly_query_count(now: datetime) -> int:
@@ -340,6 +342,11 @@ def execute_radar(radar: Radar, service: IgnavService, cfg: Mapping[str, Any], *
         if not brl:
             continue
         cheapest = min(brl, key=lambda it: it.price.amount)
+        result.prices.append({
+            "departure": dep, "return": ret, "price": _money(cheapest.price.amount),
+            "carrier": carrier_name(cheapest), "stops": max_stops(cheapest),
+            "reference": reference.average if reference.reliable else None,
+        })
         from_cache = billing is not None and _was_cached(billing)
         if not from_cache:
             new_observations.append(PriceObservation(

@@ -110,7 +110,7 @@ export type Usage = {
 
 export type Preferences = {
   profile: { name: string | null; email: string; avatar_url: string | null; is_admin: boolean }
-  preferences: { notify_budget_alert: boolean; notify_email: boolean; notify_whatsapp: boolean; whatsapp_phone: string | null; email: string }
+  preferences: { notify_budget_alert: boolean; notify_whatsapp_every_run: boolean; notify_email: boolean; notify_whatsapp: boolean; whatsapp_phone: string | null; email: string }
   available: { search: boolean; email: boolean; whatsapp: boolean }
 }
 
