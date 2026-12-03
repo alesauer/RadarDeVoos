@@ -191,3 +191,16 @@ export type SystemHealth = {
   }
   alerts: { recipients: number; interval_minutes: number }
 }
+
+export type Subscription = {
+  enabled: boolean
+  plan: 'free' | 'pro'
+  status: string | null
+  status_label: string | null
+  current_period_end: string | null
+  cancel_at_period_end: boolean
+  has_customer: boolean
+  max_active: number
+  free_max_active: number
+  pro_max_active: number
+}

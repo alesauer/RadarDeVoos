@@ -24,6 +24,8 @@ from ..models import (
     UserActivityDay,
 )
 from .auth import is_admin, is_admin_email
+from .billing import PRO_STATUSES, effective_max_active
+from .billing import admin_summary as billing_admin_summary
 
 
 def _iso(value):
@@ -141,8 +143,8 @@ def user_summary(user: User, cfg: Mapping[str, Any]) -> dict:
         "blocked_at": _iso(user.blocked_at),
         "blocked_reason": user.blocked_reason,
         "max_active_radars": user.max_active_radars,
-        "effective_max_active": user.max_active_radars if user.max_active_radars is not None
-        else cfg["RADAR_MAX_ACTIVE_PER_USER"],
+        "effective_max_active": effective_max_active(user, cfg),
+        "subscription": billing_admin_summary(user),
         "created_at": _iso(user.created_at),
         "last_login_at": _iso(user.last_login_at),
         "last_seen_at": _iso(user.last_seen_at or user.last_login_at),
@@ -174,6 +176,8 @@ def list_users(cfg: Mapping[str, Any], *, q: str = "", status: str = "", sort: s
         stmt = stmt.where(User.is_blocked.is_(True))
     elif status == "active":
         stmt = stmt.where(User.is_blocked.is_(False))
+    elif status == "pro":
+        stmt = stmt.where(User.subscription_status.in_(PRO_STATUSES))
     users = db.session.scalars(stmt).all()
 
     month = _queries_by_user(_month_start(now))
@@ -344,6 +348,11 @@ def overview(cfg: Mapping[str, Any], now: datetime | None = None) -> dict:
         {"step": "Receberam aviso", "users": len(notified_users)},
         {"step": "Clicaram no link de compra", "users": len(clicked_users)},
     ]
+    pro_users = db.session.scalar(
+        select(func.count(User.id)).where(User.subscription_status.in_(PRO_STATUSES))
+    ) or 0
+    if pro_users:
+        funnel.append({"step": "Assinam o Pro", "users": pro_users})
 
     # Cadastros e usuários ativos por dia (30 dias, no fuso do app).
     tz = ZoneInfo(cfg.get("APP_TIMEZONE") or "America/Sao_Paulo")
@@ -394,6 +403,14 @@ def overview(cfg: Mapping[str, Any], now: datetime | None = None) -> dict:
             "cost_month_usd": _cost(month_total, cfg),
             "avg_per_active_user_usd": _cost(month_total / len(month), cfg) if month else 0,
             "top_users": top_cost,
+        },
+        "subscriptions": {
+            "pro": pro_users,
+            "past_due": db.session.scalar(
+                select(func.count(User.id)).where(User.subscription_status == "past_due")) or 0,
+            "canceling": db.session.scalar(
+                select(func.count(User.id)).where(User.subscription_status.in_(PRO_STATUSES),
+                                                  User.subscription_cancel_at_period_end.is_(True))) or 0,
         },
         "funnel": funnel,
         "days": days,

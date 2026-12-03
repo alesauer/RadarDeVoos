@@ -105,6 +105,13 @@ class Config:
     SENTRY_ENVIRONMENT = os.getenv("SENTRY_ENVIRONMENT", "").strip() or APP_ENV
     SENTRY_TRACES_SAMPLE_RATE = float(os.getenv("SENTRY_TRACES_SAMPLE_RATE") or 0)
 
+    # Pagamentos (Stripe). Sem chave secreta e preço, a assinatura fica desligada sem impedir o boot.
+    STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "").strip()
+    STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
+    STRIPE_PRICE_ID_PRO = os.getenv("STRIPE_PRICE_ID_PRO", "").strip()
+    #: Radares ativos de quem assina o Pro (o limite individual na ficha do usuário ainda vale mais).
+    STRIPE_PRO_MAX_ACTIVE_RADARS = int(os.getenv("STRIPE_PRO_MAX_ACTIVE_RADARS") or 10)
+
     # E-mails com acesso de administrador (consumo da Ignav), separados por vírgula.
     ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()]
 
@@ -125,3 +132,6 @@ class TestConfig(Config):
     GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com"
     JWT_SECRET_KEY = "test-jwt-secret-with-at-least-32-bytes!!"
     SENTRY_DSN = ""
+    STRIPE_SECRET_KEY = ""
+    STRIPE_WEBHOOK_SECRET = ""
+    STRIPE_PRICE_ID_PRO = ""

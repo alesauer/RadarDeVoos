@@ -10,3 +10,4 @@ gunicorn==23.0.0
 requests==2.32.5
 google-auth==2.63.2
 sentry-sdk==2.77.0
+stripe==17.1.0

@@ -28,6 +28,10 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "group": "Radares", "type": "int", "min": 0, "max": 100, "label": "Radares ativos por usuário",
         "help": "Limite geral. Dá para mudar o de uma pessoa específica na ficha dela.",
     },
+    "STRIPE_PRO_MAX_ACTIVE_RADARS": {
+        "group": "Radares", "type": "int", "min": 0, "max": 100, "label": "Radares ativos no plano Pro",
+        "help": "Vale para quem tem assinatura ativa. O limite na ficha de uma pessoa ainda vale mais.",
+    },
     "RADAR_FREQUENCIES_HOURS": {
         "group": "Radares", "type": "int_list", "min": 1, "max": 168, "label": "Frequências oferecidas (horas)",
         "help": "Separadas por vírgula, ex.: 6, 12, 24. Radares já criados mantêm a frequência deles.",

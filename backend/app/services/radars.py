@@ -44,9 +44,9 @@ class RadarLimitError(Exception):
 
 
 def max_active_for(user: User | None) -> int:
-    if user is not None and user.max_active_radars is not None:
-        return user.max_active_radars
-    return current_app.config["RADAR_MAX_ACTIVE_PER_USER"]
+    from .billing import effective_max_active
+
+    return effective_max_active(user, current_app.config)
 
 
 def radar_limits(user: User | None = None) -> dict[str, Any]:

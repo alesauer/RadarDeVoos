@@ -56,6 +56,7 @@ export default function Users() {
             <option value="">Todos</option>
             <option value="active">Liberados</option>
             <option value="blocked">Bloqueados</option>
+            <option value="pro">Assinantes Pro</option>
           </select>
         </div>
         <div className="field">
@@ -81,6 +82,7 @@ export default function Users() {
                   </div>
                   <div className="user-badges">
                     {u.is_admin && <span className="badge badge-info">Admin</span>}
+                    {u.subscription?.plan === 'pro' && <span className={`badge ${u.subscription.status === 'past_due' ? 'badge-warning' : 'badge-active'}`}>Pro{u.subscription.status === 'past_due' ? ' · pendente' : ''}</span>}
                     {u.is_blocked && <span className="badge badge-error">Bloqueado</span>}
                   </div>
                 </div>

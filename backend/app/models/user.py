@@ -47,6 +47,14 @@ class User(db.Model):
     #: Só administradores: alertas de falhas (consultas, avisos, backup, erros da API).
     notify_system_alerts: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
+    # Assinatura (Stripe). Status como o Stripe informa: active, trialing, past_due, canceled...
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(255), unique=True, index=True)
+    stripe_subscription_id: Mapped[str | None] = mapped_column(String(255), index=True)
+    subscription_status: Mapped[str | None] = mapped_column(String(30))
+    subscription_current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    subscription_cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    subscription_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     radars = relationship("Radar", back_populates="user", cascade="all, delete-orphan", passive_deletes=True)
 
     def to_dict(self) -> dict:

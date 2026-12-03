@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { api, ApiError } from '../api'
-import { formatMoney } from '../format'
-import type { Preferences, Usage } from '../types'
+import { formatDateTime, formatMoney } from '../format'
+import type { Preferences, Subscription, Usage } from '../types'
 
 function formatPhone(digits: string | null) {
   if (!digits) return ''
@@ -50,6 +50,68 @@ function UsageCard({ usage, alert, onToggle, busy }: { usage: Usage; alert: bool
         Me avisar quando o consumo passar de {usage.alert_percent.toLocaleString('pt-BR')}% do teto e quando o teto for atingido
       </label>
       <p className="muted small">O aviso vai pelos canais marcados acima, uma vez por mês em cada nível. O teto é a variável IGNAV_MONTHLY_BUDGET_USD no Dokploy.</p>
+    </section>
+  )
+}
+
+function PlanCard() {
+  const [params, setParams] = useSearchParams()
+  const [sub, setSub] = useState<Subscription | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const result = params.get('assinatura')
+
+  useEffect(() => {
+    let tries = 0
+    let timer: number | undefined
+    const load = () => api.get<{ subscription: Subscription }>('/v1/billing').then((d) => {
+      setSub(d.subscription)
+      // Voltando do Checkout, o webhook do Stripe pode levar alguns segundos.
+      if (result === 'ok' && d.subscription.plan !== 'pro' && tries++ < 10) timer = window.setTimeout(load, 2000)
+    }).catch(() => {})
+    load()
+    if (result === 'ok') setMsg({ ok: true, text: 'Pagamento recebido! Seu plano Pro é liberado em instantes.' })
+    if (result === 'cancelada') setMsg({ ok: false, text: 'Assinatura não concluída. Nada foi cobrado.' })
+    if (result) { params.delete('assinatura'); setParams(params, { replace: true }) }
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function go(path: '/v1/billing/checkout' | '/v1/billing/portal') {
+    setBusy(true); setMsg(null)
+    try {
+      const { url } = await api.post<{ url: string }>(path)
+      window.location.assign(url)
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'Não foi possível abrir o Stripe agora.' })
+      setBusy(false)
+    }
+  }
+
+  if (!sub || (!sub.enabled && !sub.has_customer)) return null
+  const pro = sub.plan === 'pro'
+  const end = sub.current_period_end ? formatDateTime(sub.current_period_end).split(' ')[0].replace(',', '') : null
+
+  return (
+    <section className="card profile-section">
+      <h2>Plano</h2>
+      {msg && <p className={`notice ${msg.ok ? 'notice-ok' : ''}`} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
+      {pro ? (
+        <>
+          <p><strong>Pro</strong>{sub.status === 'past_due' ? ' · pagamento pendente' : ''}: até {sub.max_active} radares ativos.</p>
+          {end && <p className="muted small">{sub.cancel_at_period_end ? `Cancelado: o Pro vale até ${end}. Depois os radares acima de ${sub.free_max_active} são pausados.` : `Renova em ${end}.`}</p>}
+          {sub.status === 'past_due' && <p className="muted small">Não conseguimos cobrar o cartão. Atualize a forma de pagamento para não perder o Pro.</p>}
+        </>
+      ) : (
+        <>
+          <p><strong>Grátis</strong>: até {sub.max_active} radares ativos.</p>
+          {sub.enabled && <p className="muted small">Com o Pro você monitora até {sub.pro_max_active} radares ao mesmo tempo. Pagamento seguro pelo Stripe; cancele quando quiser.</p>}
+        </>
+      )}
+      <div className="radar-actions">
+        {!pro && sub.enabled && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => go('/v1/billing/checkout')}>Assinar o Pro</button>}
+        {sub.has_customer && (pro || sub.status) && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => go('/v1/billing/portal')}>Gerenciar assinatura</button>}
+      </div>
     </section>
   )
 }
@@ -171,6 +233,8 @@ export default function Profile() {
     <section className="profile">
       <div className="page-head"><h1>Meu perfil</h1></div>
       {message && <p className={`notice ${message.ok ? 'notice-ok' : ''}`} role={message.ok ? 'status' : 'alert'}>{message.text}</p>}
+
+      <PlanCard />
 
       <form className="card radar-form profile-section" onSubmit={save}>
         <h2>Dados</h2>

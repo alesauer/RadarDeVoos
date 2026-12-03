@@ -46,6 +46,9 @@ function Body({ d }: { d: OverviewData }) {
           <div><dt>Novos (7 / 30 dias)</dt><dd>{d.users.new_7d}<small> / {d.users.new_30d}</small></dd></div>
           <div><dt>Ativos hoje</dt><dd>{d.users.active_1d}</dd></div>
           <div><dt>Ativos 7 / 30 dias</dt><dd>{d.users.active_7d}<small> / {d.users.active_30d}</small></dd></div>
+          {d.subscriptions && (
+            <div><dt>Assinantes Pro</dt><dd>{num(d.subscriptions.pro)}<small>{d.subscriptions.past_due ? ` · ${d.subscriptions.past_due} pendente(s)` : ''}{d.subscriptions.canceling ? ` · ${d.subscriptions.canceling} cancelando` : ''}</small></dd></div>
+          )}
         </dl>
         <div className="grid-2">
           <DailyBars label="Cadastros por dia (30 dias)" data={d.days.map((x) => ({ day: x.day, value: x.signups }))} />

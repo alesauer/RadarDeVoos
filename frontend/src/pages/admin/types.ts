@@ -10,12 +10,24 @@ export type AdminUser = {
   blocked_reason: string | null
   max_active_radars: number | null
   effective_max_active: number
+  subscription: AdminSubscription
   created_at: string | null
   last_login_at: string | null
   last_seen_at: string | null
   notify_email: boolean
   notify_whatsapp: boolean
   has_whatsapp: boolean
+}
+
+export type AdminSubscription = {
+  plan: 'free' | 'pro'
+  status: string | null
+  status_label: string | null
+  current_period_end: string | null
+  cancel_at_period_end: boolean
+  stripe_customer_id: string | null
+  stripe_subscription_id: string | null
+  updated_at: string | null
 }
 
 export type AdminUserRow = AdminUser & {
@@ -98,6 +110,7 @@ export type ChannelStats = { sent: number; failed: number; skipped: number; pend
 export type Overview = {
   users: { total: number; blocked: number; new_7d: number; new_30d: number; active_1d: number; active_7d: number; active_30d: number }
   radars: { total: number; active: number }
+  subscriptions?: { pro: number; past_due: number; canceling: number }
   cost: {
     queries_month: number; cost_month_usd: number; avg_per_active_user_usd: number
     top_users: { user_id: number; email: string; name: string | null; queries: number; cost_usd: number; share: number }[]

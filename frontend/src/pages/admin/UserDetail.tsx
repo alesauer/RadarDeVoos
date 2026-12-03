@@ -60,6 +60,7 @@ export default function UserDetail() {
         </div>
         <div className="user-badges">
           {u.is_admin && <span className="badge badge-info">Admin</span>}
+          {u.subscription?.plan === 'pro' && <span className="badge badge-active">Pro</span>}
           {u.is_blocked && <span className="badge badge-error">Bloqueado</span>}
         </div>
       </div>
@@ -88,6 +89,27 @@ export default function UserDetail() {
           data={data.days.map((d) => ({ day: d.day, value: d.queries, highlight: d.active }))}
         />
         <p className="small muted"><span className="key-dot" aria-hidden /> Faixa de cima: dias em que abriu o app ({data.days.filter((d) => d.active).length} de 30).</p>
+      </section>
+
+      <section className="card profile-section">
+        <h2>Assinatura</h2>
+        {!u.subscription?.status ? (
+          <p className="muted small">Plano grátis, nunca assinou.{u.subscription?.stripe_customer_id ? ' Já abriu o checkout do Stripe.' : ''}</p>
+        ) : (
+          <>
+            <dl className="stats stats-4">
+              <div><dt>Plano</dt><dd>{u.subscription.plan === 'pro' ? 'Pro' : 'Grátis'}</dd></div>
+              <div><dt>Situação no Stripe</dt><dd>{u.subscription.status_label ?? u.subscription.status}</dd></div>
+              <div><dt>{u.subscription.cancel_at_period_end ? 'Termina em' : 'Renova em'}</dt><dd>{u.subscription.current_period_end ? formatDateTime(u.subscription.current_period_end).split(' ')[0].replace(',', '') : '—'}</dd></div>
+              <div><dt>Radares liberados</dt><dd>{u.effective_max_active}</dd></div>
+            </dl>
+            <p className="small muted">
+              Atualizada {ago(u.subscription.updated_at)}
+              {u.subscription.stripe_customer_id && <> · cliente <code>{u.subscription.stripe_customer_id}</code></>}
+              {u.subscription.stripe_subscription_id && <> · assinatura <code>{u.subscription.stripe_subscription_id}</code></>}
+            </p>
+          </>
+        )}
       </section>
 
       <section className="card profile-section">
