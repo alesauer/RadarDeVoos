@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { formatDateTime, formatWindow, passengers, priceCriteria } from '../format'
 import RadarActivity, { runSummary } from '../components/RadarActivity'
+import { useRefreshOnFocus } from '../pwa'
 import type { Radar, RadarList } from '../types'
 
 export default function Radars() {
@@ -21,6 +22,7 @@ export default function Radars() {
   }, [])
 
   useEffect(load, [load])
+  useRefreshOnFocus(load)
 
   async function runNow(radar: Radar) {
     setBusyId(radar.id)

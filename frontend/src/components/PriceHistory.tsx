@@ -83,13 +83,11 @@ function Chart({ points, average, maxPrice }: { points: Point[]; average: number
         {average != null && (
           <g>
             <line x1={pad.left} x2={width - pad.right} y1={y(average)} y2={y(average)} className="chart-ref chart-ref-avg" />
-            <text x={width - pad.right} y={y(average) - 5} textAnchor="end" className="chart-ref-label">Média {compactMoney(average)}</text>
           </g>
         )}
         {maxPrice != null && (
           <g>
             <line x1={pad.left} x2={width - pad.right} y1={y(maxPrice)} y2={y(maxPrice)} className="chart-ref chart-ref-max" />
-            <text x={pad.left + 4} y={y(maxPrice) - 5} className="chart-ref-label">Seu preço máximo</text>
           </g>
         )}
         {points.length > 1 && <path d={path} className="chart-line" />}
@@ -104,6 +102,11 @@ function Chart({ points, average, maxPrice }: { points: Point[]; average: number
         )}
         <rect x={pad.left} y={pad.top} width={innerW} height={innerH} fill="transparent" />
       </svg>
+      <ul className="chart-legend small" aria-label="Legenda">
+        <li><span className="key key-line" aria-hidden /> Menor preço do dia</li>
+        {average != null && <li><span className="key key-avg" aria-hidden /> Média {formatMoney(average)}</li>}
+        {maxPrice != null && <li><span className="key key-max" aria-hidden /> Seu preço máximo {formatMoney(maxPrice)}</li>}
+      </ul>
       {h && hover != null && (
         <div className="chart-tip" style={{ left: Math.min(Math.max(x(hover), 80), width - 80), top: Math.max(y(h.value) - 12, 0) }}>
           <strong>{formatMoney(h.value)}</strong>
