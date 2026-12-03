@@ -94,6 +94,24 @@ result.to_dict()
 Variáveis: `IGNAV_API_BASE_URL`, `IGNAV_API_KEY`, `IGNAV_MARKET` (padrão `BR`), `IGNAV_TIMEOUT_SECONDS` (padrão 20).
 Sem `IGNAV_API_KEY` o app sobe normalmente; as chamadas levantam `IgnavNotConfiguredError` sem tocar na API, e `/api/health/ready` mostra `"ignav": "disabled"`.
 
+## Login e radares
+
+- **Login Google:** o frontend usa o Google Identity Services para obter um ID Token e o envia a
+  `POST /api/v1/auth/google`. O backend valida o token (assinatura, emissor, audiência, validade e
+  e-mail verificado), cria ou localiza o usuário pelo `sub` do Google e devolve JWTs próprios
+  (access de 60 min e refresh de 30 dias). Sem `GOOGLE_CLIENT_ID` o app sobe e a tela de login
+  avisa que o Google não está configurado.
+- **Configurar no Google Cloud:** APIs e serviços → Credenciais → Criar ID do cliente OAuth →
+  "Aplicativo da Web". Em "Origens JavaScript autorizadas", inclua `https://radar.gooses.cc` (e
+  `http://localhost:8080` / `http://localhost:5173` para desenvolvimento). Não é preciso URI de
+  redirecionamento nem client secret.
+- **Radares:** `GET/POST /api/v1/radars`, `GET/PATCH/DELETE /api/v1/radars/<id>`,
+  `POST /api/v1/radars/<id>/pause|activate` e `GET /api/v1/radars/limits`. Cada usuário só vê os
+  próprios radares. Limites do MVP (variáveis `RADAR_*`): 3 radares ativos, frequência 6/12/24h
+  (padrão 12h) e no máximo 7 combinações de datas por radar.
+- **Aeroportos:** `GET /api/v1/airports?q=` faz o autocomplete pela Ignav; sem `IGNAV_API_KEY` o
+  formulário aceita o código IATA digitado.
+
 ## Deploy (Dokploy)
 
 - Cadastre as variáveis do `.env.example` no painel Environment do Dokploy, com segredos fortes.

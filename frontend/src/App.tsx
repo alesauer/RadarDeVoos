@@ -1,41 +1,37 @@
-import { useEffect, useState } from 'react'
-import { apiGet } from './api'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider, useAuth } from './auth'
+import Layout from './components/Layout'
+import Login from './pages/Login'
+import RadarForm from './pages/RadarForm'
+import Radars from './pages/Radars'
 
-type Status = 'loading' | 'ok' | 'error' | 'offline'
+function AppRoutes() {
+  const { user, loading } = useAuth()
+  if (loading) return <p className="muted page" role="status">Carregando…</p>
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        {user ? (
+          <>
+            <Route index element={<Radars />} />
+            <Route path="radares/novo" element={<RadarForm />} />
+            <Route path="radares/:id/editar" element={<RadarForm />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </>
+        ) : (
+          <Route path="*" element={<Login />} />
+        )}
+      </Route>
+    </Routes>
+  )
+}
 
 export default function App() {
-  const [status, setStatus] = useState<Status>(navigator.onLine ? 'loading' : 'offline')
-
-  useEffect(() => {
-    const check = () => {
-      if (!navigator.onLine) return setStatus('offline')
-      setStatus('loading')
-      apiGet<{ status: string }>('/health')
-        .then((r) => setStatus(r.status === 'ok' ? 'ok' : 'error'))
-        .catch(() => setStatus('error'))
-    }
-    check()
-    window.addEventListener('online', check)
-    window.addEventListener('offline', check)
-    return () => {
-      window.removeEventListener('online', check)
-      window.removeEventListener('offline', check)
-    }
-  }, [])
-
-  const labels: Record<Status, string> = {
-    loading: 'Verificando a API…',
-    ok: 'API online',
-    error: 'Não foi possível falar com a API',
-    offline: 'Você está sem conexão',
-  }
-
   return (
-    <main className="container">
-      <img src="/favicon.svg" alt="" width={72} height={72} />
-      <h1>Radar de Passagens</h1>
-      <p>Diga para onde quer ir, quando e quanto quer pagar. A gente avisa.</p>
-      <p className={`status status-${status}`} role="status">{labels[status]}</p>
-    </main>
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
   )
 }

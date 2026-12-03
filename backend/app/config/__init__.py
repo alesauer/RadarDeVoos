@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 
 from sqlalchemy.engine import URL
 
@@ -42,6 +43,20 @@ class Config:
     IGNAV_MARKET = os.getenv("IGNAV_MARKET", "BR")
     IGNAV_TIMEOUT_SECONDS = float(os.getenv("IGNAV_TIMEOUT_SECONDS") or 20)
 
+    # Autenticação. Sem GOOGLE_CLIENT_ID o login Google fica desabilitado, mas o app sobe.
+    GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=int(os.getenv("JWT_ACCESS_MINUTES") or 60))
+    JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=int(os.getenv("JWT_REFRESH_DAYS") or 30))
+
+    # Limites do MVP (requisitos.md, seção 13). Ajustáveis sem alterar código.
+    RADAR_MAX_ACTIVE_PER_USER = int(os.getenv("RADAR_MAX_ACTIVE_PER_USER") or 3)
+    RADAR_FREQUENCIES_HOURS = [
+        int(h) for h in (os.getenv("RADAR_FREQUENCIES_HOURS") or "6,12,24").split(",") if h.strip()
+    ]
+    RADAR_DEFAULT_FREQUENCY_HOURS = int(os.getenv("RADAR_DEFAULT_FREQUENCY_HOURS") or 12)
+    RADAR_MAX_DATE_COMBINATIONS = int(os.getenv("RADAR_MAX_DATE_COMBINATIONS") or 7)
+    APP_TIMEZONE = os.getenv("APP_TIMEZONE", "America/Sao_Paulo")
+
     CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", APP_URL).split(",") if o.strip()]
 
 
@@ -50,3 +65,5 @@ class TestConfig(Config):
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_ENGINE_OPTIONS = {}
     IGNAV_API_KEY = ""
+    GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com"
+    JWT_SECRET_KEY = "test-jwt-secret-with-at-least-32-bytes!!"
