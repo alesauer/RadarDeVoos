@@ -43,7 +43,7 @@ export default function Layout() {
         { to: '/', label: 'Radares', icon: 'radar', end: true },
         { to: '/radares/novo', label: 'Novo', icon: 'plus', end: false },
         { to: '/perfil', label: 'Perfil', icon: 'user', end: false },
-        ...(user.is_admin ? [{ to: '/admin', label: 'Saúde', icon: 'pulse', end: false }] : []),
+        ...(user.is_admin ? [{ to: '/admin', label: 'Admin', icon: 'pulse', end: false }] : []),
       ]
     : []
 

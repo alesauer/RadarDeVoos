@@ -21,8 +21,20 @@ def is_admin(user: User) -> bool:
     return bool(user.is_admin) or is_admin_email(user.email)
 
 
+class LoginRefused(Exception):
+    def __init__(self, message: str, code: str):
+        super().__init__(message)
+        self.code = code
+
+
 def login_with_google(identity: GoogleIdentity) -> User:
+    from flask import current_app
+
     user = db.session.scalar(select(User).where(User.google_sub == identity.sub))
+    if user is not None and user.is_blocked:
+        raise LoginRefused("Sua conta está bloqueada. Fale com o administrador.", "blocked")
+    if user is None and not current_app.config.get("SIGNUPS_OPEN", True) and not is_admin_email(identity.email):
+        raise LoginRefused("Os cadastros estão fechados no momento. Tente de novo mais tarde.", "signups_closed")
     if user is None:
         # Conta nova. Não vinculamos automaticamente a outra conta pelo e-mail (apis.md, seção 6).
         user = User(google_sub=identity.sub, email=identity.email)
@@ -34,6 +46,7 @@ def login_with_google(identity: GoogleIdentity) -> User:
         user.is_admin = True
     user.avatar_url = identity.picture or user.avatar_url
     user.last_login_at = datetime.now(timezone.utc)
+    user.last_seen_at = user.last_login_at
     db.session.commit()
     return user
 

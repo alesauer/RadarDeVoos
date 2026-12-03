@@ -279,7 +279,13 @@ def test_one_channel_failing_does_not_block_other(app, cfg, mocked):
     result, service, billing = run(radar, cfg)
     ids = create_run_notifications(radar, result.run, result.notify, service, cfg, billing=billing)
     email = db.session.query(Notification).filter_by(channel="email").one()
-    assert "https://latam.test/buy" in email.body_text
+    # O link de compra passa pelo contador de cliques do app.
+    from app.models import TrackedLink
+
+    link = db.session.query(TrackedLink).one()
+    assert link.url == "https://latam.test/buy"
+    assert f"https://radar.test/api/v1/r/{link.token}" in email.body_text
+    assert "https://latam.test/buy" not in email.body_text
     with pytest.raises(RetryLater):
         deliver(email.id, cfg)
     wa = db.session.query(Notification).filter_by(channel="whatsapp").one()

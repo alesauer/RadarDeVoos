@@ -17,6 +17,9 @@ flask_app = create_app()
 class FlaskTask(Task):
     def __call__(self, *args, **kwargs):
         with flask_app.app_context():
+            from .services.settings import apply_settings
+
+            apply_settings(flask_app.config)
             return self.run(*args, **kwargs)
 
 

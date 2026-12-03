@@ -2,6 +2,7 @@ export const API_URL = import.meta.env.VITE_API_URL ?? '/api'
 
 const ACCESS_KEY = 'radar.access'
 const REFRESH_KEY = 'radar.refresh'
+export const LOGIN_NOTICE_KEY = 'radar.login-notice'
 
 export class ApiError extends Error {
   status: number
@@ -74,6 +75,12 @@ async function request<T>(method: string, path: string, body?: unknown, retry = 
   if (resp.status === 204) return undefined as T
 
   const data = await resp.json().catch(() => ({}))
+  if (resp.status === 403 && data.code === 'blocked') {
+    // Conta bloqueada pelo administrador: sai e mostra o motivo na tela de login.
+    sessionStorage.setItem(LOGIN_NOTICE_KEY, data.error)
+    tokens.clear()
+    onSessionExpired()
+  }
   if (!resp.ok) {
     throw new ApiError(resp.status, data.error ?? `Erro inesperado (HTTP ${resp.status}).`, data.code, data.fields)
   }

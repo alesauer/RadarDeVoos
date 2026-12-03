@@ -138,6 +138,24 @@ def compose_whatsapp(subject: str, text: str) -> str:
 # Links de compra --------------------------------------------------------------
 
 
+def track_link(url: str | None, radar: Radar, run: RadarRun, opp: Opportunity, cfg: Mapping[str, Any]) -> str | None:
+    """Troca o link de compra por /api/v1/r/<token>, que conta o clique e redireciona."""
+    app_url = (cfg.get("APP_URL") or "").rstrip("/")
+    if not url or not app_url or not url.startswith(("http://", "https://")):
+        return url
+    import secrets
+
+    from ..models import TrackedLink
+
+    link = TrackedLink(
+        token=secrets.token_urlsafe(12), url=url, user_id=radar.user_id, radar_id=radar.id,
+        run_id=run.id, opportunity_id=opp.id,
+    )
+    db.session.add(link)
+    db.session.flush()
+    return f"{app_url}/api/v1/r/{link.token}"
+
+
 def booking_link(service: IgnavService, ignav_id: str | None) -> str | None:
     """Seção 13, item 8: link pedido só na hora do aviso; sem link, o aviso sai mesmo assim."""
     if not ignav_id:
@@ -184,6 +202,7 @@ def create_run_notifications(radar: Radar, run: RadarRun, offers: list[Opportuni
         return []
 
     with_links = [(opp, booking_link(service, opp.ignav_id)) for opp in offers]
+    with_links = [(opp, track_link(link, radar, run, opp, cfg)) for opp, link in with_links]
     subject, text, body_html = compose(radar, with_links, cfg.get("APP_URL") or "")
 
     now = datetime.now(timezone.utc)

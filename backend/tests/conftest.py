@@ -42,3 +42,12 @@ def login(client, fake_google):
         return {"Authorization": f"Bearer {resp.get_json()['access_token']}"}
 
     return do
+
+
+@pytest.fixture(autouse=True)
+def _reset_activity_cache():
+    from app.services.activity import reset_cache
+
+    reset_cache()
+    yield
+    reset_cache()

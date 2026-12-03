@@ -1,7 +1,12 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
 import Layout from './components/Layout'
-import Admin from './pages/Admin'
+import Audit from './pages/admin/Audit'
+import Health from './pages/admin/Health'
+import Overview from './pages/admin/Overview'
+import AdminSettings from './pages/admin/Settings'
+import UserDetail from './pages/admin/UserDetail'
+import Users from './pages/admin/Users'
 import Login from './pages/Login'
 import Profile from './pages/Profile'
 import RadarForm from './pages/RadarForm'
@@ -19,7 +24,16 @@ function AppRoutes() {
             <Route path="radares/novo" element={<RadarForm />} />
             <Route path="radares/:id/editar" element={<RadarForm />} />
             <Route path="perfil" element={<Profile />} />
-            {user.is_admin && <Route path="admin" element={<Admin />} />}
+            {user.is_admin && (
+              <>
+                <Route path="admin" element={<Overview />} />
+                <Route path="admin/usuarios" element={<Users />} />
+                <Route path="admin/usuarios/:id" element={<UserDetail />} />
+                <Route path="admin/configuracoes" element={<AdminSettings />} />
+                <Route path="admin/auditoria" element={<Audit />} />
+                <Route path="admin/saude" element={<Health />} />
+              </>
+            )}
             <Route path="avisos" element={<Navigate to="/perfil" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </>

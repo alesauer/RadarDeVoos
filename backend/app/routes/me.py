@@ -134,20 +134,8 @@ def delete_account():
     user = current_user_or_404()
     if (request.get_json(silent=True) or {}).get("confirm") != "EXCLUIR":
         return error('Para confirmar, envie "EXCLUIR".', 400, code="confirmation_required")
-    from ..models import Opportunity, PriceObservation, Radar, RadarRun, SystemEvent
+    from ..services.admin import delete_user_account
 
-    radar_ids = select(Radar.id).where(Radar.user_id == user.id)
-    # Explícito para não depender do ON DELETE do banco (e funcionar igual no SQLite dos testes).
-    db.session.query(PriceObservation).filter(PriceObservation.radar_id.in_(radar_ids)).update(
-        {PriceObservation.radar_id: None}, synchronize_session=False
-    )
-    db.session.query(SystemEvent).filter(SystemEvent.radar_id.in_(radar_ids)).update(
-        {SystemEvent.radar_id: None}, synchronize_session=False
-    )
-    db.session.query(Notification).filter(Notification.user_id == user.id).delete(synchronize_session=False)
-    for model in (Opportunity, RadarRun):
-        db.session.query(model).filter(model.radar_id.in_(radar_ids)).delete(synchronize_session=False)
-    db.session.query(Radar).filter(Radar.user_id == user.id).delete(synchronize_session=False)
-    db.session.delete(user)
+    delete_user_account(user)
     db.session.commit()
     return "", 204

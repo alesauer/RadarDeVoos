@@ -78,14 +78,14 @@ def list_radars():
             "opportunities": sum(opp_counts.values()),
         },
         search_enabled=bool(current_app.config.get("IGNAV_API_KEY")),
-        limits=radar_limits(),
+        limits=radar_limits(user),
     )
 
 
 @radars_bp.get("/limits")
 @jwt_required()
 def limits():
-    return jsonify(radar_limits())
+    return jsonify(radar_limits(current_user_or_404()))
 
 
 @radars_bp.post("")

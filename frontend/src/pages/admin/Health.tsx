@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiError } from '../api'
-import { formatDateTime } from '../format'
-import type { SystemEvent, SystemHealth } from '../types'
+import { api, ApiError } from '../../api'
+import { formatDateTime } from '../../format'
+import AdminNav from './AdminNav'
+import type { SystemEvent, SystemHealth } from '../../types'
 
 const SOURCES: Record<string, string> = {
   radar_run: 'Consultas de voos',
@@ -34,7 +35,7 @@ function Status({ ok, label }: { ok: boolean; label: string }) {
   return <span className={`status ${ok ? 'status-ok' : 'status-bad'}`}><span aria-hidden>{ok ? '✓' : '✕'}</span> {label}</span>
 }
 
-export default function Admin() {
+export default function Health() {
   const [health, setHealth] = useState<SystemHealth | null>(null)
   const [events, setEvents] = useState<SystemEvent[]>([])
   const [level, setLevel] = useState('')
@@ -78,6 +79,7 @@ export default function Admin() {
 
   return (
     <section className="profile">
+      <AdminNav />
       <div className="page-head">
         <h1>Saúde do sistema</h1>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => { load(); loadEvents() }}>Atualizar</button>

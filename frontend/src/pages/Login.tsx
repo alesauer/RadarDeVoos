@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, ApiError } from '../api'
+import { api, ApiError, LOGIN_NOTICE_KEY } from '../api'
 import { useAuth } from '../auth'
 import GoogleButton from '../components/GoogleButton'
 
@@ -8,7 +8,11 @@ type AuthConfig = { google_enabled: boolean; google_client_id: string | null }
 export default function Login() {
   const { loginWithGoogle } = useAuth()
   const [config, setConfig] = useState<AuthConfig | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(() => {
+    const notice = sessionStorage.getItem(LOGIN_NOTICE_KEY)
+    sessionStorage.removeItem(LOGIN_NOTICE_KEY)
+    return notice
+  })
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {

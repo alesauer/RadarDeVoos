@@ -49,6 +49,8 @@ class Config:
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=int(os.getenv("JWT_REFRESH_DAYS") or 30))
 
     # Limites do MVP (requisitos.md, seção 13). Ajustáveis sem alterar código.
+    # Novos cadastros pelo Google (administradores entram sempre). Editável na área admin.
+    SIGNUPS_OPEN = (os.getenv("SIGNUPS_OPEN") or "true").strip().lower() not in ("0", "false", "no", "nao", "não")
     RADAR_MAX_ACTIVE_PER_USER = int(os.getenv("RADAR_MAX_ACTIVE_PER_USER") or 3)
     RADAR_FREQUENCIES_HOURS = [
         int(h) for h in (os.getenv("RADAR_FREQUENCIES_HOURS") or "6,12,24").split(",") if h.strip()

@@ -43,10 +43,16 @@ class RadarLimitError(Exception):
 # Configuração ----------------------------------------------------------------
 
 
-def radar_limits() -> dict[str, Any]:
+def max_active_for(user: User | None) -> int:
+    if user is not None and user.max_active_radars is not None:
+        return user.max_active_radars
+    return current_app.config["RADAR_MAX_ACTIVE_PER_USER"]
+
+
+def radar_limits(user: User | None = None) -> dict[str, Any]:
     cfg = current_app.config
     return {
-        "max_active": cfg["RADAR_MAX_ACTIVE_PER_USER"],
+        "max_active": max_active_for(user),
         "frequencies_hours": cfg["RADAR_FREQUENCIES_HOURS"],
         "default_frequency_hours": cfg["RADAR_DEFAULT_FREQUENCY_HOURS"],
         "max_date_combinations": cfg["RADAR_MAX_DATE_COMBINATIONS"],
@@ -247,7 +253,7 @@ def _active_count(user_id: int, exclude_id: int | None = None) -> int:
 
 
 def _ensure_can_activate(user_id: int, exclude_id: int | None = None) -> None:
-    limit = current_app.config["RADAR_MAX_ACTIVE_PER_USER"]
+    limit = max_active_for(db.session.get(User, user_id))
     # Trava a linha do usuário para que duas requisições simultâneas não furem o limite.
     db.session.execute(select(User.id).where(User.id == user_id).with_for_update())
     if _active_count(user_id, exclude_id) >= limit:

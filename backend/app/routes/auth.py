@@ -2,7 +2,7 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import create_access_token, jwt_required
 
 from ..integrations.google import GoogleTokenError, verify_google_id_token
-from ..services.auth import is_admin, issue_tokens, login_with_google
+from ..services.auth import LoginRefused, is_admin, issue_tokens, login_with_google
 from .utils import current_user_or_404, error
 
 auth_bp = Blueprint("auth", __name__)
@@ -25,7 +25,13 @@ def google_login():
         identity = verify_google_id_token(credential or "", client_id)
     except GoogleTokenError as exc:
         return error(str(exc), 401, code="invalid_google_token")
-    user = login_with_google(identity)
+    try:
+        user = login_with_google(identity)
+    except LoginRefused as exc:
+        return error(str(exc), 403, code=exc.code)
+    from ..services.activity import touch_user
+
+    touch_user(user.id, current_app.config.get("APP_TIMEZONE", "America/Sao_Paulo"), force=True)
     return jsonify(issue_tokens(user))
 
 

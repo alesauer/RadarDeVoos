@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from ..celery_app import celery
 from ..extensions import db
-from ..models import EventLevel, EventSource, Radar, RadarStatus
+from ..models import EventLevel, EventSource, Radar, RadarStatus, User
 from ..services.events import record_event, record_run_problem
 from ..services.fare_cache import build_monitoring_ignav
 from ..services.monitoring import execute_radar, purge_old_data
@@ -27,6 +27,8 @@ def claim_due_radars(now: datetime | None = None, limit: int = MAX_DISPATCH_PER_
     rows = db.session.scalars(
         select(Radar)
         .where(Radar.status == RadarStatus.ACTIVE, Radar.next_run_at.is_not(None), Radar.next_run_at <= now)
+        # Contas bloqueadas não consultam (e não gastam a Ignav) até serem reativadas.
+        .where(Radar.user_id.not_in(select(User.id).where(User.is_blocked.is_(True))))
         .order_by(Radar.next_run_at)
         .limit(limit)
         .with_for_update(skip_locked=True)
@@ -60,6 +62,9 @@ def run_radar(radar_id: int) -> dict:
     radar = db.session.get(Radar, radar_id)
     if radar is None or radar.status != RadarStatus.ACTIVE:
         return {"radar_id": radar_id, "status": "ignored"}
+    owner = db.session.get(User, radar.user_id)
+    if owner is None or owner.is_blocked:
+        return {"radar_id": radar_id, "status": "blocked"}
     service, billing = build_monitoring_ignav(cfg)
     result = execute_radar(radar, service, cfg, billing=billing)
     record_run_problem(result.run, radar)

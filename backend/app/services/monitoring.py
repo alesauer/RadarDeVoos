@@ -488,7 +488,7 @@ def purge_old_data(cfg: Mapping[str, Any] | None = None, now: datetime | None = 
     As execuções (log de falhas de consulta) ficam 30 dias, mas nunca são apagadas
     antes do fim do mês corrente: o consumo mensal da Ignav é somado a partir delas.
     """
-    from ..models import Notification, SystemEvent
+    from ..models import Notification, SystemEvent, TrackedLink
 
     cfg = cfg or {}
     now = now or utcnow()
@@ -502,6 +502,7 @@ def purge_old_data(cfg: Mapping[str, Any] | None = None, now: datetime | None = 
     for model, column, cutoff in (
         (PriceObservation, PriceObservation.observed_at, now - days("RETENTION_OBSERVATION_DAYS", 90)),
         (Notification, Notification.created_at, now - days("RETENTION_NOTIFICATION_DAYS", 365)),
+        (TrackedLink, TrackedLink.created_at, now - days("RETENTION_NOTIFICATION_DAYS", 365)),
         (RadarRun, RadarRun.started_at, runs_cutoff),
         (SystemEvent, SystemEvent.created_at, now - days("RETENTION_LOG_DAYS", 30)),
         # Oportunidades não vistas há 90 dias (as datas já passaram ou o voo sumiu).

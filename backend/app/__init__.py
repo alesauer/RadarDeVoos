@@ -29,7 +29,31 @@ def create_app(config_class: type = Config) -> Flask:
     from .routes import register_blueprints
 
     register_blueprints(app)
+    _register_request_hooks(app)
     return app
+
+
+def _register_request_hooks(app: Flask) -> None:
+    from flask import request
+    from flask_jwt_extended import get_jwt, verify_jwt_in_request
+
+    from .services.activity import touch_user
+    from .services.settings import apply_settings
+
+    @app.before_request
+    def _before():
+        if not request.path.startswith("/api/"):
+            return
+        apply_settings(app.config)
+        # Último acesso: só com token de acesso válido; nunca bloqueia a requisição.
+        if request.headers.get("Authorization", "").startswith("Bearer "):
+            try:
+                verify_jwt_in_request(optional=True)
+                claims = get_jwt()
+                if claims and claims.get("type") == "access":
+                    touch_user(int(claims["sub"]), app.config.get("APP_TIMEZONE", "America/Sao_Paulo"))
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _init_sentry(app: Flask) -> None:
