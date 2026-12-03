@@ -17,6 +17,7 @@ def create_app(config_class: type = Config) -> Flask:
             "JWT_SECRET_KEY está com o valor padrão: defina um segredo forte no ambiente antes de liberar o login."
         )
 
+    _init_sentry(app)
     db.init_app(app)
     migrate.init_app(app, db)
     jwt.init_app(app)
@@ -29,6 +30,24 @@ def create_app(config_class: type = Config) -> Flask:
 
     register_blueprints(app)
     return app
+
+
+def _init_sentry(app: Flask) -> None:
+    """Sentry é opcional: só liga com SENTRY_DSN, e qualquer problema aqui não impede o boot."""
+    dsn = app.config.get("SENTRY_DSN")
+    if not dsn:
+        return
+    try:
+        import sentry_sdk
+
+        sentry_sdk.init(
+            dsn=dsn,
+            environment=app.config.get("SENTRY_ENVIRONMENT") or None,
+            traces_sample_rate=float(app.config.get("SENTRY_TRACES_SAMPLE_RATE") or 0),
+            send_default_pii=False,
+        )
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("Sentry não pôde ser iniciado; seguindo sem ele.")
 
 
 def _register_jwt_handlers() -> None:

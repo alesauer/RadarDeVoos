@@ -323,7 +323,7 @@ def test_purge_old_data(app, cfg):
     ))
     db.session.add(RadarRun(radar_id=radar.id, started_at=old, status=RunStatus.FAILED))
     db.session.commit()
-    counts = purge_old_data(NOW)
+    counts = purge_old_data(cfg, NOW)
     assert counts["price_observations"] == 1 and counts["radar_runs"] == 1
 
 
@@ -346,3 +346,24 @@ def test_whatsapp_summary_every_run(app, cfg, mocked):
     db.session.commit()
     result2, _, _ = run(radar, cfg)
     assert create_run_summary(radar, result2.run, result2.prices, cfg) is None
+
+
+def test_purge_keeps_runs_of_current_month_and_respects_config(app, cfg):
+    radar = make_radar(make_user())
+    now = datetime(2026, 12, 31, 12, tzinfo=timezone.utc)
+    # 30 dias e meio atrás, mas ainda dentro de dezembro: conta no consumo do mês.
+    db.session.add(RadarRun(radar_id=radar.id, started_at=datetime(2026, 12, 1, 1, tzinfo=timezone.utc),
+                            status=RunStatus.SUCCESS, queries=5))
+    db.session.add(RadarRun(radar_id=radar.id, started_at=datetime(2026, 11, 20, tzinfo=timezone.utc),
+                            status=RunStatus.SUCCESS))
+    db.session.add(PriceDailySummary(comparison_key="k", day=date(2024, 6, 1), min_price=1, median_price=1,
+                                     observations=1, currency="BRL"))
+    db.session.add(PriceDailySummary(comparison_key="k", day=date(2025, 6, 1), min_price=1, median_price=1,
+                                     observations=1, currency="BRL"))
+    db.session.commit()
+    counts = purge_old_data(cfg, now)
+    assert counts["radar_runs"] == 1
+    assert db.session.query(RadarRun).count() == 1
+    assert counts["price_daily_summaries"] == 1  # 2 anos
+    cfg["RETENTION_SUMMARY_DAYS"] = 100
+    assert purge_old_data(cfg, now)["price_daily_summaries"] == 1

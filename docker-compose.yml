@@ -47,6 +47,19 @@ services:
     # Instância única: não escalar, para não duplicar agendamentos.
     command: ["celery", "-A", "app.celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
 
+  backup:
+    # Backup diário do Postgres no volume "backups" (e no S3, se configurado).
+    # Backup manual: docker compose exec backup backup.sh now
+    build: ./backup
+    image: radar-backup
+    env_file: .env
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    volumes:
+      - backups:/backups
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -73,3 +86,4 @@ services:
 
 volumes:
   pgdata:
+  backups:

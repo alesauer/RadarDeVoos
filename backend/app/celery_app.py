@@ -3,8 +3,11 @@
 Worker:    celery -A app.celery_app worker --loglevel=INFO
 Scheduler: celery -A app.celery_app beat --loglevel=INFO
 """
+import logging
+
 from celery import Celery, Task
 from celery.schedules import crontab
+from celery.signals import task_failure
 
 from . import create_app
 
@@ -38,9 +41,27 @@ celery.conf.update(
             "task": "app.tasks.radars.dispatch_due_radars",
             "schedule": float(flask_app.config["RADAR_DISPATCH_INTERVAL_SECONDS"]),
         },
+        "alert-admins": {"task": "app.tasks.health.alert_admins", "schedule": 300.0},
         "purge-old-data": {
             "task": "app.tasks.radars.purge_old_data",
             "schedule": crontab(hour=3, minute=30),
         },
     },
 )
+
+
+@task_failure.connect
+def _record_task_failure(sender=None, task_id=None, exception=None, args=None, **_):
+    """Toda exceção não tratada numa tarefa vira um evento (e um alerta ao administrador)."""
+    from .models import EventLevel, EventSource
+    from .services.events import record_event
+
+    name = getattr(sender, "name", str(sender))
+    try:
+        with flask_app.app_context():
+            record_event(
+                EventLevel.ERROR, EventSource.TASK, f"Tarefa {name} falhou: {type(exception).__name__}: {exception}"[:1000],
+                detail={"task": name, "task_id": task_id, "args": [str(a)[:100] for a in (args or [])][:5]},
+            )
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("não foi possível registrar a falha da tarefa %s", name)

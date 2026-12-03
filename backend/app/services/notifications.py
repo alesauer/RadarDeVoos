@@ -252,11 +252,27 @@ def deliver(notification_id: int, cfg: Mapping[str, Any], *, max_attempts: int =
             raise RetryLater(exc.message) from exc
         notif.status = NotificationStatus.FAILED
         log.warning("notification=%s channel=%s failed: %s", notif.id, notif.channel, exc.message)
+        _record_failure(notif)
     else:
         notif.status, notif.provider_id, notif.error = NotificationStatus.SENT, provider_id or None, None
         notif.sent_at = datetime.now(timezone.utc)
     db.session.commit()
     return notif.status
+
+
+def _record_failure(notif: Notification) -> None:
+    from ..models import EventLevel, EventSource
+    from .events import record_event
+
+    is_alert = (notif.dedupe_key or "").startswith("alert:")
+    name = "E-mail" if notif.channel == NotificationChannel.EMAIL else "WhatsApp"
+    record_event(
+        EventLevel.WARNING if is_alert else EventLevel.ERROR,
+        EventSource.ALERT if is_alert else EventSource.NOTIFICATION,
+        f"{name} não entregue após {notif.attempts} tentativa(s): {(notif.error or '')[:300]}",
+        detail={"notification_id": notif.id, "channel": notif.channel, "user_id": notif.user_id},
+        radar_id=notif.radar_id,
+    )
 
 
 def send_test(user: User, channel: str, cfg: Mapping[str, Any]) -> None:

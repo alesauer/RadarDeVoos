@@ -482,26 +482,36 @@ def radar_reference(radar: Radar, cfg: Mapping[str, Any], now: datetime | None =
 # Retenção ------------------------------------------------------------------------
 
 
-def purge_old_data(now: datetime | None = None) -> dict[str, int]:
-    """Seção 13, item 6. Devolve quantas linhas foram apagadas por tabela."""
-    from ..models import Notification
+def purge_old_data(cfg: Mapping[str, Any] | None = None, now: datetime | None = None) -> dict[str, int]:
+    """Seção 13, item 6. Devolve quantas linhas foram apagadas por tabela.
 
+    As execuções (log de falhas de consulta) ficam 30 dias, mas nunca são apagadas
+    antes do fim do mês corrente: o consumo mensal da Ignav é somado a partir delas.
+    """
+    from ..models import Notification, SystemEvent
+
+    cfg = cfg or {}
     now = now or utcnow()
+
+    def days(name: str, default: int) -> timedelta:
+        return timedelta(days=int(cfg.get(name) or default))
+
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    runs_cutoff = min(now - days("RETENTION_LOG_DAYS", 30), month_start)
     counts = {}
-    for model, column, days in (
-        (PriceObservation, PriceObservation.observed_at, 90),
-        (Notification, Notification.created_at, 365),
-        (RadarRun, RadarRun.started_at, 30),
+    for model, column, cutoff in (
+        (PriceObservation, PriceObservation.observed_at, now - days("RETENTION_OBSERVATION_DAYS", 90)),
+        (Notification, Notification.created_at, now - days("RETENTION_NOTIFICATION_DAYS", 365)),
+        (RadarRun, RadarRun.started_at, runs_cutoff),
+        (SystemEvent, SystemEvent.created_at, now - days("RETENTION_LOG_DAYS", 30)),
+        # Oportunidades não vistas há 90 dias (as datas já passaram ou o voo sumiu).
+        (Opportunity, Opportunity.last_seen_at, now - days("RETENTION_OPPORTUNITY_DAYS", 90)),
     ):
-        counts[model.__tablename__] = db.session.query(model).filter(column < now - timedelta(days=days)).delete(
+        counts[model.__tablename__] = db.session.query(model).filter(column < cutoff).delete(
             synchronize_session=False
         )
     counts["price_daily_summaries"] = db.session.query(PriceDailySummary).filter(
-        PriceDailySummary.day < (now - timedelta(days=730)).date()
-    ).delete(synchronize_session=False)
-    # Oportunidades não vistas há 90 dias (as datas já passaram ou o voo sumiu).
-    counts["opportunities"] = db.session.query(Opportunity).filter(
-        Opportunity.last_seen_at < now - timedelta(days=90)
+        PriceDailySummary.day < (now - days("RETENTION_SUMMARY_DAYS", 730)).date()
     ).delete(synchronize_session=False)
     db.session.commit()
     return counts

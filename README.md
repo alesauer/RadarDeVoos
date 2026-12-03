@@ -75,7 +75,7 @@ Novos modelos precisam ser importados em `backend/app/models/__init__.py`.
 - `worker`: `celery -A app.celery_app worker`. Pode ser escalado (`docker compose up -d --scale worker=3`).
 - `scheduler`: `celery -A app.celery_app beat`. Mantenha **uma única instância** para não duplicar agendamentos.
 - A agenda fica em `beat_schedule` em `backend/app/celery_app.py`: `dispatch-due-radars` a cada minuto,
-  `purge-old-data` diariamente às 03:30 e um `heartbeat` a cada 5 min.
+  `purge-old-data` diariamente às 03:30, `alert-admins` a cada 5 min e um `heartbeat` a cada 5 min.
 
 ## Monitoramento e avisos
 
@@ -95,7 +95,48 @@ Novos modelos precisam ser importados em `backend/app/models/__init__.py`.
    `POST /message/sendText/{instância}`), com até 4 tentativas (2, 4 e 8 min). Um canal não bloqueia o outro.
 6. Teto mensal de gasto com a Ignav (`IGNAV_MONTHLY_BUDGET_USD`, padrão US$ 30, alerta no log em 80%):
    ao atingir, as execuções são adiadas até o mês seguinte.
-7. Retenção: observações 90 dias, resumo diário 2 anos, avisos 12 meses, execuções 30 dias.
+7. Retenção (`purge-old-data`, 03:30, valores em `RETENTION_*`): observações 90 dias, resumo diário 2 anos,
+   avisos 12 meses, execuções e eventos 30 dias (execuções do mês corrente nunca saem, pois somam o consumo
+   da Ignav), oportunidades não vistas há 90 dias. Ao excluir a conta (`DELETE /api/v1/me` com
+   `{"confirm": "EXCLUIR"}`), dados pessoais, radares e avisos são apagados e o histórico de preços fica anonimizado.
+
+## Histórico de preços
+
+Cada radar tem um gráfico em "Preços e ofertas": menor preço por dia (fuso `APP_TIMEZONE`), média de
+referência, seu preço máximo, preço atual, mais barato e tendência (últimos 7 dias contra os 7 anteriores).
+Períodos de 7 dias a 1 ano. Os preços do próprio radar ficam 90 dias; quando o radar tem poucos dados,
+o gráfico usa o resumo diário da rota (mesmos passageiros, cabine e mala), guardado por 2 anos.
+API: `GET /api/v1/radars/<id>/history?days=7|30|90|180|365`.
+
+## Backup do banco
+
+O serviço `backup` (pasta `backup/`, imagem `postgres:16-alpine`) faz um `pg_dump -Fc` por dia às
+`BACKUP_HOUR` (padrão 4h, fuso `APP_TIMEZONE`) e um na subida se não houver backup das últimas 24h. Cada arquivo
+é conferido com `pg_restore -l` e guardado no volume `backups` por `BACKUP_KEEP_DAYS` (padrão 14).
+Com `BACKUP_S3_BUCKET` (+ chaves e, para R2/B2/MinIO, `BACKUP_S3_ENDPOINT`) cada arquivo também vai para o S3.
+Sucesso e falha aparecem na tela Saúde do sistema; sem backup há `BACKUP_MAX_AGE_HOURS` (30h), o administrador é alertado.
+
+- Backup manual: `docker compose exec backup backup.sh now` (no Dokploy: terminal do serviço `backup`, `backup.sh now`).
+- Listar: `docker compose exec backup ls -lh /backups`.
+- Restaurar (apaga e recria os objetos do banco atual):
+  `docker compose exec backup sh -c 'PGPASSWORD=$POSTGRES_PASSWORD pg_restore -h database -U $POSTGRES_USER -d $POSTGRES_DB --clean --if-exists --no-owner /backups/radar-AAAAMMDD-HHMMSS.dump'`
+
+## Monitoramento de erros
+
+Sem serviço externo: falhas viram eventos na tabela `system_events` (30 dias) e aparecem em **Saúde do
+sistema** (`/admin`, só administradores): consultas à Ignav que falharam (total ou parcial), avisos não
+entregues, exceções nas tarefas do worker, erros 500 da API, backups e limpezas. A tela também mostra
+radares atrasados (worker/agendador parado), o sinal de vida do worker e as integrações configuradas.
+A cada 5 min, os erros novos viram **um** alerta por e-mail/WhatsApp para os administradores que deixaram
+"Alertas de falhas" ligado no perfil (padrão: ligado), no máximo um a cada `ADMIN_ALERT_INTERVAL_MINUTES` (60).
+O botão "Enviar alerta de teste" confere os canais. Opcional: `SENTRY_DSN` liga o Sentry no backend.
+API: `GET /api/v1/admin/health`, `GET /api/v1/admin/events?level=&source=`, `POST /api/v1/admin/alerts/test`.
+
+## App no celular (PWA)
+
+Instalável (manifest, ícones, service worker com atualização automática). No Android/Chrome aparece o
+botão "Instalar"; no iPhone, a instrução "Compartilhar > Adicionar à Tela de Início". No celular há uma
+barra de navegação inferior, aviso de "sem internet" e a lista de radares se atualiza ao voltar para o app.
 
 Na tela: cada radar mostra o resultado da última consulta, "Ver ofertas" e "Buscar agora" (antecipa a
 consulta, no máximo uma a cada 10 min). Em **Avisos** o usuário escolhe e-mail/WhatsApp, cadastra o número

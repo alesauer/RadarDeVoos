@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../auth'
 import { api, ApiError } from '../api'
 import { formatMoney } from '../format'
 import type { Preferences, Usage } from '../types'
@@ -52,6 +54,45 @@ function UsageCard({ usage, alert, onToggle, busy }: { usage: Usage; alert: bool
   )
 }
 
+function DangerZone() {
+  const { logout } = useAuth()
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  async function remove() {
+    setBusy(true); setErr(null)
+    try {
+      await api.delWithBody('/v1/me', { confirm: typed.trim().toUpperCase() })
+      logout()
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'Não foi possível excluir a conta.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="card profile-section danger">
+      <h2>Excluir conta</h2>
+      <p className="muted small">Apaga seus dados pessoais, radares e avisos. Os preços que seus radares coletaram continuam no histórico, sem nenhum vínculo com você. Não dá para desfazer.</p>
+      {!open ? (
+        <div><button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)}>Quero excluir minha conta</button></div>
+      ) : (
+        <div className="field">
+          <label htmlFor="confirm-delete">Digite EXCLUIR para confirmar</label>
+          <input id="confirm-delete" value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
+          {err && <p className="field-error">{err}</p>}
+          <div className="radar-actions">
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy || typed.trim().toUpperCase() !== 'EXCLUIR'} onClick={remove}>Excluir definitivamente</button>
+            <button type="button" className="btn btn-link btn-sm" onClick={() => { setOpen(false); setTyped('') }}>Cancelar</button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export default function Profile() {
   const [data, setData] = useState<Preferences | null>(null)
   const [usage, setUsage] = useState<Usage | null>(null)
@@ -90,6 +131,16 @@ export default function Profile() {
       setMessage({ ok: true, text: 'Perfil salvo.' })
     } catch (err) {
       if (err instanceof ApiError) { setErrors(err.fields ?? {}); setMessage({ ok: false, text: err.message }) }
+    } finally { setBusy(false) }
+  }
+
+  async function toggleSystemAlerts(value: boolean) {
+    setBusy(true); setMessage(null)
+    try {
+      apply(await api.patch<Preferences>('/v1/me/preferences', { notify_system_alerts: value }))
+      setMessage({ ok: true, text: value ? 'Você vai receber os alertas de falhas.' : 'Alertas de falhas desligados.' })
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof ApiError ? err.message : 'Não foi possível salvar.' })
     } finally { setBusy(false) }
   }
 
@@ -172,6 +223,20 @@ export default function Profile() {
       </form>
 
       {usage && <UsageCard usage={usage} alert={data.preferences.notify_budget_alert} onToggle={toggleBudgetAlert} busy={busy} />}
+
+      {data.profile.is_admin && (
+        <section className="card profile-section">
+          <h2>Alertas de falhas</h2>
+          <label className="check">
+            <input type="checkbox" checked={data.preferences.notify_system_alerts} disabled={busy} onChange={(e) => toggleSystemAlerts(e.target.checked)} />
+            Me avisar quando consultas, avisos, backups ou a API falharem
+          </label>
+          <p className="muted small">Vai pelos canais marcados acima, juntando os erros num único alerta (no máximo um por hora).</p>
+          <div><Link to="/admin" className="btn btn-secondary btn-sm">Abrir Saúde do sistema</Link></div>
+        </section>
+      )}
+
+      <DangerZone />
     </section>
   )
 }

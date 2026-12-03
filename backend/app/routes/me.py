@@ -29,6 +29,7 @@ def _payload(user) -> dict:
         "profile": {"name": user.name, "email": user.email, "avatar_url": user.avatar_url, "is_admin": is_admin(user)},
         "preferences": {
             "notify_budget_alert": user.notify_budget_alert,
+            "notify_system_alerts": user.notify_system_alerts,
             "notify_whatsapp_every_run": user.notify_whatsapp_every_run,
             "notify_email": user.notify_email,
             "notify_whatsapp": user.notify_whatsapp,
@@ -57,10 +58,11 @@ def update_preferences():
             errors["name"] = "Use no máximo 200 caracteres."
         else:
             user.name = name or None
-    if "notify_budget_alert" in data:
-        if not is_admin(user):
-            return error("Somente administradores.", 403, code="forbidden")
-        user.notify_budget_alert = bool(data["notify_budget_alert"])
+    for admin_field in ("notify_budget_alert", "notify_system_alerts"):
+        if admin_field in data:
+            if not is_admin(user):
+                return error("Somente administradores.", 403, code="forbidden")
+            setattr(user, admin_field, bool(data[admin_field]))
     if "whatsapp_phone" in data:
         raw = (data.get("whatsapp_phone") or "").strip()
         if raw:
@@ -120,3 +122,32 @@ def usage():
     if not is_admin(user):
         return error("Somente administradores.", 403, code="forbidden")
     return jsonify(usage=usage_report(current_app.config))
+
+
+@me_bp.delete("")
+@jwt_required()
+def delete_account():
+    """Exclui a conta (seção 13, item 6): apaga dados pessoais, radares e avisos.
+
+    O histórico de preços fica, anonimizado (as observações perdem o vínculo com o radar).
+    """
+    user = current_user_or_404()
+    if (request.get_json(silent=True) or {}).get("confirm") != "EXCLUIR":
+        return error('Para confirmar, envie "EXCLUIR".', 400, code="confirmation_required")
+    from ..models import Opportunity, PriceObservation, Radar, RadarRun, SystemEvent
+
+    radar_ids = select(Radar.id).where(Radar.user_id == user.id)
+    # Explícito para não depender do ON DELETE do banco (e funcionar igual no SQLite dos testes).
+    db.session.query(PriceObservation).filter(PriceObservation.radar_id.in_(radar_ids)).update(
+        {PriceObservation.radar_id: None}, synchronize_session=False
+    )
+    db.session.query(SystemEvent).filter(SystemEvent.radar_id.in_(radar_ids)).update(
+        {SystemEvent.radar_id: None}, synchronize_session=False
+    )
+    db.session.query(Notification).filter(Notification.user_id == user.id).delete(synchronize_session=False)
+    for model in (Opportunity, RadarRun):
+        db.session.query(model).filter(model.radar_id.in_(radar_ids)).delete(synchronize_session=False)
+    db.session.query(Radar).filter(Radar.user_id == user.id).delete(synchronize_session=False)
+    db.session.delete(user)
+    db.session.commit()
+    return "", 204

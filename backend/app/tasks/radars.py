@@ -9,7 +9,8 @@ from sqlalchemy import select
 
 from ..celery_app import celery
 from ..extensions import db
-from ..models import Radar, RadarStatus
+from ..models import EventLevel, EventSource, Radar, RadarStatus
+from ..services.events import record_event, record_run_problem
 from ..services.fare_cache import build_monitoring_ignav
 from ..services.monitoring import execute_radar, purge_old_data
 from ..services.notifications import RetryLater, create_run_notifications, create_run_summary, deliver
@@ -61,6 +62,7 @@ def run_radar(radar_id: int) -> dict:
         return {"radar_id": radar_id, "status": "ignored"}
     service, billing = build_monitoring_ignav(cfg)
     result = execute_radar(radar, service, cfg, billing=billing)
+    record_run_problem(result.run, radar)
     ids = create_run_notifications(radar, result.run, result.notify, service, cfg, billing=billing)
     summary_id = create_run_summary(radar, result.run, result.prices, cfg)
     if summary_id:
@@ -96,6 +98,9 @@ def send_notification(self, notification_id: int) -> str:
 
 @celery.task(name="app.tasks.radars.purge_old_data")
 def purge_old_data_task() -> dict:
-    counts = purge_old_data()
+    counts = purge_old_data(current_app.config)
     log.info("retention purge %s", counts)
+    total = sum(counts.values())
+    record_event(EventLevel.INFO, EventSource.RETENTION, f"Limpeza de dados antigos: {total} registros apagados.",
+                 detail=counts)
     return counts

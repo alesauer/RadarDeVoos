@@ -87,6 +87,22 @@ class Config:
 
     NOTIFY_TIMEOUT_SECONDS = float(os.getenv("NOTIFY_TIMEOUT_SECONDS") or 15)
 
+    # Retenção (requisitos.md, seção 13, item 6), em dias.
+    RETENTION_OBSERVATION_DAYS = int(os.getenv("RETENTION_OBSERVATION_DAYS") or 90)
+    RETENTION_SUMMARY_DAYS = int(os.getenv("RETENTION_SUMMARY_DAYS") or 730)
+    RETENTION_NOTIFICATION_DAYS = int(os.getenv("RETENTION_NOTIFICATION_DAYS") or 365)
+    RETENTION_LOG_DAYS = int(os.getenv("RETENTION_LOG_DAYS") or 30)
+    RETENTION_OPPORTUNITY_DAYS = int(os.getenv("RETENTION_OPPORTUNITY_DAYS") or 90)
+
+    # Monitoramento de erros: alerta aos administradores (no máximo um a cada N minutos).
+    ADMIN_ALERT_INTERVAL_MINUTES = int(os.getenv("ADMIN_ALERT_INTERVAL_MINUTES") or 60)
+    # Backup: horas sem backup bem-sucedido até a tela de saúde e o alerta reclamarem.
+    BACKUP_MAX_AGE_HOURS = int(os.getenv("BACKUP_MAX_AGE_HOURS") or 30)
+    # Sentry (opcional). Sem DSN, nada é enviado para fora.
+    SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+    SENTRY_ENVIRONMENT = os.getenv("SENTRY_ENVIRONMENT", "").strip() or APP_ENV
+    SENTRY_TRACES_SAMPLE_RATE = float(os.getenv("SENTRY_TRACES_SAMPLE_RATE") or 0)
+
     # E-mails com acesso de administrador (consumo da Ignav), separados por vírgula.
     ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()]
 
@@ -106,3 +122,4 @@ class TestConfig(Config):
     APP_URL = "https://radar.test"
     GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com"
     JWT_SECRET_KEY = "test-jwt-secret-with-at-least-32-bytes!!"
+    SENTRY_DSN = ""

@@ -35,6 +35,8 @@ class User(db.Model):
     #: Resumo no WhatsApp após cada consulta, com o menor preço de cada data, mesmo sem oferta.
     notify_whatsapp_every_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     notify_budget_alert: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    #: Só administradores: alertas de falhas (consultas, avisos, backup, erros da API).
+    notify_system_alerts: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
     radars = relationship("Radar", back_populates="user", cascade="all, delete-orphan", passive_deletes=True)
 
@@ -50,5 +52,6 @@ class User(db.Model):
             "whatsapp_phone": self.whatsapp_phone,
             "notify_budget_alert": self.notify_budget_alert,
             "notify_whatsapp_every_run": self.notify_whatsapp_every_run,
+            "notify_system_alerts": self.notify_system_alerts,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
