@@ -905,22 +905,49 @@ avaliadas após validação do produto:
 
 ------------------------------------------------------------------------
 
-## 13. Pontos em aberto para validação
+## 13. Decisões do MVP (antigos pontos em aberto)
 
-Os itens abaixo não impedem a definição inicial dos requisitos, mas
-precisam ser decididos antes ou durante o detalhamento técnico:
+Os pontos abaixo foram decididos em 03/12/2026. Todos os valores
+numéricos devem ser parametrizáveis pelo administrador.
 
-1.  Limite de radares por usuário no MVP.
-2.  Valores de frequência disponíveis para monitoramento.
-3.  Quantidade mínima de observações e janela histórica necessárias para
-    considerar uma média confiável.
-4.  Tratamento de tarifas com bagagem, taxas e moedas diferentes.
-5.  Critérios exatos para considerar uma alteração de preço como nova
-    oportunidade notificável.
-6.  Política de retenção dos históricos de consulta e notificações.
-7.  Limites de uso e custos decorrentes da API de voos e dos provedores
-    de mensagens.
-8.  Comportamento quando a API não retornar link direto para compra.
+1.  **Limite de radares por usuário:** até 3 radares ativos por
+    usuário no MVP.
+2.  **Frequências de monitoramento:** 6h, 12h ou 24h, com padrão de
+    12h. Um radar com datas flexíveis consulta no máximo 7 combinações
+    de datas por execução.
+3.  **Média confiável:** mínimo de 10 observações em pelo menos 7 dias
+    distintos, dentro de uma janela de 60 dias, para a mesma rota, tipo
+    de viagem e faixa de antecedência. Abaixo disso, a referência é
+    exibida como insuficiente e apenas o critério de preço máximo é
+    avaliado.
+4.  **Bagagem, taxas e moedas:** consultas com `market=BR`; somente
+    preços em BRL entram na comparação e na média, sem conversão
+    cambial. O preço considerado é o total retornado pela API para
+    todos os passageiros do radar. Bagagem é tratada como filtro do
+    radar (por exemplo, "com mala despachada"), não como valor somado.
+5.  **Nova oportunidade notificável:** a mesma oportunidade (rota,
+    datas, voo e tarifa) só gera nova notificação se o preço cair 5% ou
+    mais em relação ao último aviso, ou se a oportunidade subir de
+    categoria (RN011). Cada radar envia no máximo uma mensagem por
+    execução, com até as 3 melhores ofertas.
+6.  **Retenção:** observações brutas de preço por 90 dias; resumo
+    diário (mínimo e mediana) por 2 anos para o cálculo da média;
+    notificações por 12 meses; logs de falha de consulta por 30 dias.
+    Na exclusão da conta, os dados pessoais são apagados e o histórico
+    de preços é mantido de forma anonimizada.
+7.  **Limites e custos:** a Ignav cobra US$ 2 por 1.000 consultas
+    bem-sucedidas, sem limite de taxa (referência de 03/12/2026).
+    Estimativa de cerca de US$ 2,50 por usuário/mês no padrão de 12h e
+    US$ 5 no pior caso. Controles: cache de 1h para consultas idênticas
+    entre usuários, teto mensal de gasto configurável com alerta em 80%
+    e espaçamento das execuções ao atingir o teto. A Evolution API não
+    tem custo por mensagem, mas há risco de bloqueio do número; o
+    e-mail (Resend) é o canal garantido.
+8.  **Sem link direto de compra:** o link é solicitado apenas no
+    momento da notificação. Se a API não retornar link (404), a
+    notificação é enviada mesmo assim, com "link indisponível" e os
+    dados do voo (companhia, número e horários). Nenhuma URL de compra é
+    montada manualmente.
 
 ------------------------------------------------------------------------
 
