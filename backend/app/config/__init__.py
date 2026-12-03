@@ -35,6 +35,13 @@ class Config:
     CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://redis:6379/1")
     CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://redis:6379/2")
 
+    # Ignav (busca de voos). Sem chave, a integração fica desabilitada sem impedir o boot.
+    # IGNAV_API_URL é aceito por compatibilidade com o .env.example antigo.
+    IGNAV_API_BASE_URL = os.getenv("IGNAV_API_BASE_URL") or os.getenv("IGNAV_API_URL") or "https://ignav.com/api"
+    IGNAV_API_KEY = os.getenv("IGNAV_API_KEY", "")
+    IGNAV_MARKET = os.getenv("IGNAV_MARKET", "BR")
+    IGNAV_TIMEOUT_SECONDS = float(os.getenv("IGNAV_TIMEOUT_SECONDS") or 20)
+
     CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", APP_URL).split(",") if o.strip()]
 
 
@@ -42,3 +49,4 @@ class TestConfig(Config):
     TESTING = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_ENGINE_OPTIONS = {}
+    IGNAV_API_KEY = ""
