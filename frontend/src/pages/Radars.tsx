@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { formatDateTime, formatWindow, passengers, priceCriteria } from '../format'
+import RadarActivity, { runSummary } from '../components/RadarActivity'
 import type { Radar, RadarList } from '../types'
 
 export default function Radars() {
   const [data, setData] = useState<RadarList | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
+  const [openId, setOpenId] = useState<number | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
   const location = useLocation()
   const flash = (location.state as { flash?: string } | null)?.flash
 
@@ -18,6 +21,23 @@ export default function Radars() {
   }, [])
 
   useEffect(load, [load])
+
+  async function runNow(radar: Radar) {
+    setBusyId(radar.id)
+    setError(null)
+    setInfo(null)
+    try {
+      const resp = await api.post<{ message: string }>(`/v1/radars/${radar.id}/run`)
+      setInfo(resp.message)
+      // O agendador pega o radar em até 1 minuto; atualiza a lista depois.
+      window.setTimeout(load, 45_000)
+      window.setTimeout(load, 90_000)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Não foi possível agendar a busca.')
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   async function act(radar: Radar, action: 'pause' | 'activate' | 'delete') {
     if (action === 'delete' && !window.confirm(`Excluir o radar ${radar.origin} → ${radar.destination}? Isso não pode ser desfeito.`)) return
@@ -51,10 +71,14 @@ export default function Radars() {
       <dl className="stats">
         <div><dt>Ativos</dt><dd>{summary.active}<small> de {limits.max_active}</small></dd></div>
         <div><dt>Pausados</dt><dd>{summary.paused}</dd></div>
-        <div><dt>Oportunidades</dt><dd>0</dd></div>
+        <div><dt>Oportunidades</dt><dd>{summary.opportunities ?? 0}</dd></div>
       </dl>
 
       {flash && <p className="notice notice-ok" role="status">{flash}</p>}
+      {info && <p className="notice notice-ok" role="status">{info}</p>}
+      {data.search_enabled === false && (
+        <p className="notice">A busca de voos ainda não está ligada no servidor. Seus radares ficam salvos e começam a consultar assim que ela for configurada.</p>
+      )}
       {error && <p className="notice" role="alert">{error}</p>}
       {atLimit && (
         <p className="notice">
@@ -91,8 +115,17 @@ export default function Radars() {
                   <dt>Última consulta</dt>
                   <dd>{r.last_run_at ? formatDateTime(r.last_run_at) : r.status === 'active' ? 'Aguardando a primeira' : '—'}</dd>
                 </div>
+                {r.last_run && (
+                  <div style={{ gridColumn: '1 / -1' }}><dt>Resultado</dt><dd>{runSummary(r.last_run)}</dd></div>
+                )}
               </dl>
               <div className="radar-actions">
+                <button type="button" className="btn btn-secondary btn-sm" aria-expanded={openId === r.id} onClick={() => setOpenId(openId === r.id ? null : r.id)}>
+                  {openId === r.id ? 'Fechar ofertas' : `Ver ofertas (${r.opportunities ?? 0})`}
+                </button>
+                {r.status === 'active' && (
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={busyId === r.id || data.search_enabled === false} onClick={() => runNow(r)}>Buscar agora</button>
+                )}
                 <Link to={`/radares/${r.id}/editar`} className="btn btn-secondary btn-sm">Editar</Link>
                 {r.status === 'active' ? (
                   <button type="button" className="btn btn-secondary btn-sm" disabled={busyId === r.id} onClick={() => act(r, 'pause')}>Pausar</button>
@@ -101,6 +134,7 @@ export default function Radars() {
                 )}
                 <button type="button" className="btn btn-link btn-sm" disabled={busyId === r.id} onClick={() => act(r, 'delete')}>Excluir</button>
               </div>
+              {openId === r.id && <RadarActivity key={`${r.id}-${r.last_run_at}`} radarId={r.id} />}
             </li>
           ))}
         </ul>

@@ -26,6 +26,12 @@ class User(db.Model):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # Canais de aviso (RF042). E-mail ligado por padrão; WhatsApp exige número.
+    notify_email: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    notify_whatsapp: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    #: Número em E.164 sem o "+" (ex.: 5511987654321), como a Evolution espera.
+    whatsapp_phone: Mapped[str | None] = mapped_column(String(20))
+
     radars = relationship("Radar", back_populates="user", cascade="all, delete-orphan", passive_deletes=True)
 
     def to_dict(self) -> dict:
@@ -35,5 +41,8 @@ class User(db.Model):
             "name": self.name,
             "avatar_url": self.avatar_url,
             "is_admin": self.is_admin,
+            "notify_email": self.notify_email,
+            "notify_whatsapp": self.notify_whatsapp,
+            "whatsapp_phone": self.whatsapp_phone,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }

@@ -43,7 +43,7 @@ def test_create_list_and_defaults(client, login):
     assert radar["frequency_hours"] == 12
     assert radar["next_run_at"] is not None
     body = client.get("/api/v1/radars", headers=h).get_json()
-    assert body["summary"] == {"total": 1, "active": 1, "paused": 0}
+    assert body["summary"] == {"total": 1, "active": 1, "paused": 0, "opportunities": 0}
     assert body["limits"]["max_active"] == 3
 
 

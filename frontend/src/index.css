@@ -151,3 +151,9 @@ input[aria-invalid=true] { border-color: var(--color-red-dark); border-width: 3p
   .login { grid-template-columns: 1.2fr 1fr; align-items: center; padding-top: 3rem; }
   .login-hero h1 { font-size: 2.75rem; }
 }
+
+/* Ofertas e consultas do radar */
+.activity { display: grid; gap: 0.6rem; border-top: var(--border-field); padding-top: 0.9rem; }
+.offer-list, .run-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.offer-list li { border: var(--border-field); padding: 0.6rem 0.75rem; background: var(--color-cream); }
+.offer-list .badge { margin-left: 0.5rem; }

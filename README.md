@@ -74,7 +74,35 @@ Novos modelos precisam ser importados em `backend/app/models/__init__.py`.
 
 - `worker`: `celery -A app.celery_app worker`. Pode ser escalado (`docker compose up -d --scale worker=3`).
 - `scheduler`: `celery -A app.celery_app beat`. Mantenha **uma única instância** para não duplicar agendamentos.
-- A agenda fica em `beat_schedule` em `backend/app/celery_app.py` (hoje só um `heartbeat` de exemplo a cada 5 min).
+- A agenda fica em `beat_schedule` em `backend/app/celery_app.py`: `dispatch-due-radars` a cada minuto,
+  `purge-old-data` diariamente às 03:30 e um `heartbeat` a cada 5 min.
+
+## Monitoramento e avisos
+
+1. A cada minuto o Beat chama `dispatch_due_radars`, que reserva os radares ativos com `next_run_at`
+   vencido (empurrando o próximo horário pela frequência do radar: 6, 12 ou 24h) e enfileira `run_radar`.
+   Sem `IGNAV_API_KEY` nada é consultado e os radares ficam aguardando.
+2. `run_radar` consulta até 7 combinações de datas na Ignav (`market=BR`), com cache de 1h para consultas
+   idênticas entre usuários, e grava o menor preço em BRL de cada combinação (`price_observations`) e o
+   resumo diário (`price_daily_summaries`).
+3. Oferta aderente: preço total <= preço máximo **ou** desconto >= % do radar sobre a média confiável
+   (10 observações em 7 dias distintos, janela de 60 dias, mesma rota/tipo/cabine/passageiros/mala/faixa de
+   antecedência). Categorias RN011: Excelente >= 30%, Ótima >= 20%, Boa >= 10%, Regular >= 0%.
+4. A mesma oferta (rota, datas, passageiros, voos, tarifa) só é avisada de novo se cair 5% ou subir de
+   categoria. Cada execução gera no máximo uma mensagem por canal com as 3 melhores ofertas; o link de compra
+   é pedido à Ignav só nesse momento (sem link, o aviso sai com "link indisponível").
+5. `send_notification` envia por e-mail (Resend, com `Idempotency-Key`) e WhatsApp (Evolution API v2,
+   `POST /message/sendText/{instância}`), com até 4 tentativas (2, 4 e 8 min). Um canal não bloqueia o outro.
+6. Teto mensal de gasto com a Ignav (`IGNAV_MONTHLY_BUDGET_USD`, padrão US$ 30, alerta no log em 80%):
+   ao atingir, as execuções são adiadas até o mês seguinte.
+7. Retenção: observações 90 dias, resumo diário 2 anos, avisos 12 meses, execuções 30 dias.
+
+Na tela: cada radar mostra o resultado da última consulta, "Ver ofertas" e "Buscar agora" (antecipa a
+consulta, no máximo uma a cada 10 min). Em **Avisos** o usuário escolhe e-mail/WhatsApp, cadastra o número
+e envia mensagens de teste.
+
+API: `GET /api/v1/radars/<id>/activity`, `POST /api/v1/radars/<id>/run`,
+`GET|PATCH /api/v1/me/preferences`, `POST /api/v1/me/notifications/test`, `GET /api/v1/me/notifications`.
 
 ## Integração Ignav (busca de voos)
 

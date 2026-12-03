@@ -57,6 +57,36 @@ class Config:
     RADAR_MAX_DATE_COMBINATIONS = int(os.getenv("RADAR_MAX_DATE_COMBINATIONS") or 7)
     APP_TIMEZONE = os.getenv("APP_TIMEZONE", "America/Sao_Paulo")
 
+    # Monitoramento (worker + Beat). Valores da seção 13 do requisitos.md.
+    RADAR_DISPATCH_INTERVAL_SECONDS = int(os.getenv("RADAR_DISPATCH_INTERVAL_SECONDS") or 60)
+    RADAR_MANUAL_RUN_COOLDOWN_MINUTES = int(os.getenv("RADAR_MANUAL_RUN_COOLDOWN_MINUTES") or 10)
+    FARE_CACHE_SECONDS = int(os.getenv("FARE_CACHE_SECONDS") or 3600)
+    PRICE_REFERENCE_WINDOW_DAYS = int(os.getenv("PRICE_REFERENCE_WINDOW_DAYS") or 60)
+    PRICE_REFERENCE_MIN_OBSERVATIONS = int(os.getenv("PRICE_REFERENCE_MIN_OBSERVATIONS") or 10)
+    PRICE_REFERENCE_MIN_DAYS = int(os.getenv("PRICE_REFERENCE_MIN_DAYS") or 7)
+    # Faixas de antecedência em dias (limites superiores); acima do último = faixa aberta.
+    PRICE_LEAD_BANDS_DAYS = [int(d) for d in (os.getenv("PRICE_LEAD_BANDS_DAYS") or "14,30,60,120,240").split(",") if d.strip()]
+    # RN011/RN012: % abaixo da média para Excelente, Ótima e Boa (Regular = 0% até a Boa).
+    OFFER_CATEGORY_THRESHOLDS = [int(p) for p in (os.getenv("OFFER_CATEGORY_THRESHOLDS") or "30,20,10").split(",") if p.strip()]
+    NOTIFY_MIN_PRICE_DROP_PERCENT = float(os.getenv("NOTIFY_MIN_PRICE_DROP_PERCENT") or 5)
+    NOTIFY_MAX_OFFERS = int(os.getenv("NOTIFY_MAX_OFFERS") or 3)
+    # Custo da Ignav e teto mensal (0 = sem teto). Alerta em IGNAV_BUDGET_ALERT_PERCENT.
+    IGNAV_COST_PER_1000_USD = float(os.getenv("IGNAV_COST_PER_1000_USD") or 2)
+    IGNAV_MONTHLY_BUDGET_USD = float(os.getenv("IGNAV_MONTHLY_BUDGET_USD") or 30)
+    IGNAV_BUDGET_ALERT_PERCENT = float(os.getenv("IGNAV_BUDGET_ALERT_PERCENT") or 80)
+
+    # E-mail (Resend). Sem chave ou remetente, o canal fica desligado sem impedir o boot.
+    RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
+    RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "").strip()
+    RESEND_API_URL = os.getenv("RESEND_API_URL", "https://api.resend.com").rstrip("/")
+
+    # WhatsApp (Evolution API v2). Sem as três variáveis, o canal fica desligado.
+    EVOLUTION_API_URL = os.getenv("EVOLUTION_API_URL", "").strip().rstrip("/")
+    EVOLUTION_API_KEY = os.getenv("EVOLUTION_API_KEY", "").strip()
+    EVOLUTION_INSTANCE = os.getenv("EVOLUTION_INSTANCE", "").strip()
+
+    NOTIFY_TIMEOUT_SECONDS = float(os.getenv("NOTIFY_TIMEOUT_SECONDS") or 15)
+
     CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", APP_URL).split(",") if o.strip()]
 
 
@@ -65,5 +95,11 @@ class TestConfig(Config):
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_ENGINE_OPTIONS = {}
     IGNAV_API_KEY = ""
+    RESEND_API_KEY = ""
+    RESEND_FROM_EMAIL = ""
+    EVOLUTION_API_URL = ""
+    EVOLUTION_API_KEY = ""
+    EVOLUTION_INSTANCE = ""
+    APP_URL = "https://radar.test"
     GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com"
     JWT_SECRET_KEY = "test-jwt-secret-with-at-least-32-bytes!!"
