@@ -76,6 +76,24 @@ Novos modelos precisam ser importados em `backend/app/models/__init__.py`.
 - `scheduler`: `celery -A app.celery_app beat`. Mantenha **uma única instância** para não duplicar agendamentos.
 - A agenda fica em `beat_schedule` em `backend/app/celery_app.py` (hoje só um `heartbeat` de exemplo a cada 5 min).
 
+## Integração Ignav (busca de voos)
+
+Código em `backend/app/integrations/ignav/`:
+
+- `client.py`: HTTP com `X-Api-Key`, timeout, logs sem segredos e erros tipados (`IgnavAuthError`, `IgnavQuotaError`, `IgnavRateLimitError`, `IgnavTimeoutError`...).
+- `schemas.py`: contrato interno normalizado (preço com moeda e `verified`, etapas, segmentos com horário local/UTC/fuso, `ignav_id`).
+- `service.py`: valida os critérios e expõe `search_airports`, `search_one_way`, `search_round_trip`, `search_legs` e `get_booking_links` (404 vira "sem links").
+
+```python
+from app.integrations.ignav import get_ignav_service
+
+result = get_ignav_service().search_round_trip("GRU", "LIS", "2027-03-10", "2027-03-24", adults=2)
+result.to_dict()
+```
+
+Variáveis: `IGNAV_API_BASE_URL`, `IGNAV_API_KEY`, `IGNAV_MARKET` (padrão `BR`), `IGNAV_TIMEOUT_SECONDS` (padrão 20).
+Sem `IGNAV_API_KEY` o app sobe normalmente; as chamadas levantam `IgnavNotConfiguredError` sem tocar na API, e `/api/health/ready` mostra `"ignav": "disabled"`.
+
 ## Deploy (Dokploy)
 
 - Cadastre as variáveis do `.env.example` no painel Environment do Dokploy, com segredos fortes.

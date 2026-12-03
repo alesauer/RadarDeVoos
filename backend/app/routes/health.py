@@ -34,4 +34,6 @@ def ready():
         checks["redis"] = "error"
 
     ok = all(v == "ok" for v in checks.values())
-    return jsonify(status="ok" if ok else "degraded", checks=checks), 200 if ok else 503
+    # Integrações opcionais: só informam se estão configuradas, sem afetar o status.
+    integrations = {"ignav": "configured" if current_app.config.get("IGNAV_API_KEY") else "disabled"}
+    return jsonify(status="ok" if ok else "degraded", checks=checks, integrations=integrations), 200 if ok else 503
