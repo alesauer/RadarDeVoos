@@ -11,6 +11,16 @@ from ..integrations.google import GoogleIdentity
 from ..models import User
 
 
+def is_admin_email(email: str | None) -> bool:
+    from flask import current_app
+
+    return bool(email) and email.strip().lower() in current_app.config.get("ADMIN_EMAILS", [])
+
+
+def is_admin(user: User) -> bool:
+    return bool(user.is_admin) or is_admin_email(user.email)
+
+
 def login_with_google(identity: GoogleIdentity) -> User:
     user = db.session.scalar(select(User).where(User.google_sub == identity.sub))
     if user is None:
@@ -18,7 +28,10 @@ def login_with_google(identity: GoogleIdentity) -> User:
         user = User(google_sub=identity.sub, email=identity.email)
         db.session.add(user)
     user.email = identity.email
-    user.name = identity.name or user.name
+    # O nome pode ter sido editado no perfil: o do Google só preenche quando está vazio.
+    user.name = user.name or identity.name
+    if is_admin_email(user.email):
+        user.is_admin = True
     user.avatar_url = identity.picture or user.avatar_url
     user.last_login_at = datetime.now(timezone.utc)
     db.session.commit()

@@ -87,6 +87,9 @@ class Config:
 
     NOTIFY_TIMEOUT_SECONDS = float(os.getenv("NOTIFY_TIMEOUT_SECONDS") or 15)
 
+    # E-mails com acesso de administrador (consumo da Ignav), separados por vírgula.
+    ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()]
+
     CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", APP_URL).split(",") if o.strip()]
 
 

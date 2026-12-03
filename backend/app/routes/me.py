@@ -7,7 +7,9 @@ from ..extensions import db
 from ..integrations.channel import ChannelError
 from ..integrations.evolution import normalize_phone
 from ..models import Notification, NotificationChannel
+from ..services.auth import is_admin
 from ..services.notifications import channel_configured, send_test
+from ..services.usage import usage_report
 from .utils import current_user_or_404, error
 
 me_bp = Blueprint("me", __name__)
@@ -24,7 +26,9 @@ def _server_status() -> dict:
 
 def _payload(user) -> dict:
     return {
+        "profile": {"name": user.name, "email": user.email, "avatar_url": user.avatar_url, "is_admin": is_admin(user)},
         "preferences": {
+            "notify_budget_alert": user.notify_budget_alert,
             "notify_email": user.notify_email,
             "notify_whatsapp": user.notify_whatsapp,
             "whatsapp_phone": user.whatsapp_phone,
@@ -46,6 +50,16 @@ def update_preferences():
     user = current_user_or_404()
     data = request.get_json(silent=True) or {}
     errors = {}
+    if "name" in data:
+        name = (data.get("name") or "").strip()
+        if len(name) > 200:
+            errors["name"] = "Use no máximo 200 caracteres."
+        else:
+            user.name = name or None
+    if "notify_budget_alert" in data:
+        if not is_admin(user):
+            return error("Somente administradores.", 403, code="forbidden")
+        user.notify_budget_alert = bool(data["notify_budget_alert"])
     if "whatsapp_phone" in data:
         raw = (data.get("whatsapp_phone") or "").strip()
         if raw:
@@ -95,3 +109,13 @@ def list_notifications():
         select(Notification).where(Notification.user_id == user.id).order_by(Notification.created_at.desc()).limit(30)
     ).all()
     return jsonify(notifications=[n.to_dict() for n in items])
+
+
+@me_bp.get("/usage")
+@jwt_required()
+def usage():
+    """Consumo da Ignav no mês (somente administradores)."""
+    user = current_user_or_404()
+    if not is_admin(user):
+        return error("Somente administradores.", 403, code="forbidden")
+    return jsonify(usage=usage_report(current_app.config))

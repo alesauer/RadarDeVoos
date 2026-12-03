@@ -101,8 +101,12 @@ Na tela: cada radar mostra o resultado da última consulta, "Ver ofertas" e "Bus
 consulta, no máximo uma a cada 10 min). Em **Avisos** o usuário escolhe e-mail/WhatsApp, cadastra o número
 e envia mensagens de teste.
 
+**Perfil** (`/perfil`): nome, e-mail, canais de aviso e teste. Administradores (`ADMIN_EMAILS` ou `users.is_admin`)
+veem o consumo da Ignav no mês (consultas, cache, falhas, gasto, previsão e gráfico diário) e podem marcar
+"me avisar" para receber, uma vez por mês, um aviso ao passar de `IGNAV_BUDGET_ALERT_PERCENT` e outro ao atingir o teto.
+
 API: `GET /api/v1/radars/<id>/activity`, `POST /api/v1/radars/<id>/run`,
-`GET|PATCH /api/v1/me/preferences`, `POST /api/v1/me/notifications/test`, `GET /api/v1/me/notifications`.
+`GET|PATCH /api/v1/me/preferences`, `GET /api/v1/me/usage` (admin), `POST /api/v1/me/notifications/test`, `GET /api/v1/me/notifications`.
 
 ## Integração Ignav (busca de voos)
 

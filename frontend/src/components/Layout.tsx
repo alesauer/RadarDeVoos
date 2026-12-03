@@ -12,7 +12,7 @@ export default function Layout() {
         </Link>
         {user && (
           <div className="account">
-            <Link to="/avisos" className="btn btn-link btn-sm">Avisos</Link>
+            <Link to="/perfil" className="btn btn-link btn-sm">Perfil</Link>
             <span className="account-email" title={user.email}>{user.name ?? user.email}</span>
             <button type="button" className="btn btn-secondary btn-sm" onClick={logout}>Sair</button>
           </div>

@@ -2,7 +2,7 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import create_access_token, jwt_required
 
 from ..integrations.google import GoogleTokenError, verify_google_id_token
-from ..services.auth import issue_tokens, login_with_google
+from ..services.auth import is_admin, issue_tokens, login_with_google
 from .utils import current_user_or_404, error
 
 auth_bp = Blueprint("auth", __name__)
@@ -39,7 +39,8 @@ def refresh():
 @auth_bp.get("/me")
 @jwt_required()
 def me():
-    return jsonify(user=current_user_or_404().to_dict())
+    user = current_user_or_404()
+    return jsonify(user={**user.to_dict(), "is_admin": is_admin(user)})
 
 
 @auth_bp.post("/logout")

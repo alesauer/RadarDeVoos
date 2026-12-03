@@ -90,8 +90,27 @@ export type RadarActivity = {
   reference: PriceReference | null
 }
 
+export type Usage = {
+  month: string
+  queries: number
+  cached_queries: number
+  failed_queries: number
+  runs: number
+  spent_usd: number
+  budget_usd: number
+  percent: number
+  alert: boolean
+  exceeded: boolean
+  alert_percent: number
+  cost_per_1000_usd: number
+  projected_queries: number
+  projected_usd: number
+  daily: { day: string; queries: number }[]
+}
+
 export type Preferences = {
-  preferences: { notify_email: boolean; notify_whatsapp: boolean; whatsapp_phone: string | null; email: string }
+  profile: { name: string | null; email: string; avatar_url: string | null; is_admin: boolean }
+  preferences: { notify_budget_alert: boolean; notify_email: boolean; notify_whatsapp: boolean; whatsapp_phone: string | null; email: string }
   available: { search: boolean; email: boolean; whatsapp: boolean }
 }
 

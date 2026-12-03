@@ -157,3 +157,20 @@ input[aria-invalid=true] { border-color: var(--color-red-dark); border-width: 3p
 .offer-list, .run-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
 .offer-list li { border: var(--border-field); padding: 0.6rem 0.75rem; background: var(--color-cream); }
 .offer-list .badge { margin-left: 0.5rem; }
+
+/* Perfil e consumo */
+.profile { display: grid; gap: 1.25rem; }
+.profile .page-head { margin-bottom: 0; }
+.profile-section { display: grid; gap: 0.9rem; box-shadow: var(--shadow-brutal); }
+.profile-section h2 { font-size: 1.15rem; }
+.meter { height: 18px; border: var(--border-field); background: var(--color-cream); }
+.meter span { display: block; height: 100%; background: var(--color-horizon); }
+.meter-warn span { background: #e0a100; }
+.meter-full span { background: var(--color-red); }
+.stats-4 { grid-template-columns: repeat(4, 1fr); margin: 0; }
+.stats-4 dd { font-size: 1.2rem; }
+@media (max-width: 560px) { .stats-4 { grid-template-columns: 1fr 1fr; } .stats-4 div:nth-child(2) { border-right: 0; } .stats-4 div:nth-child(-n+2) { border-bottom: var(--border-field); } }
+.daily { display: flex; align-items: flex-end; gap: 3px; height: 90px; border-bottom: var(--border-field); padding-bottom: 1.1rem; position: relative; }
+.daily div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; min-width: 6px; }
+.daily span { width: 100%; background: var(--color-horizon); }
+.daily small { position: absolute; bottom: -1.05rem; font: 0.6rem var(--font-mono); color: var(--color-gray-600); }
