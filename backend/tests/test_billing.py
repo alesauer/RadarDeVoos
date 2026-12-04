@@ -255,6 +255,8 @@ def test_admin_extends_trial_and_admins_never_expire(app, client, login, stripe_
     assert resp.status_code == 200
     assert client.get("/api/v1/radars", headers=h).status_code == 200
     assert client.get("/api/v1/billing", headers=h).get_json()["subscription"]["access"]["trial_days_left"] == 3
+    client.patch(f"/api/v1/admin/users/{ana.id}", headers=admin, json={"end_trial": True})
+    assert client.get("/api/v1/radars", headers=h).status_code == 402
 
 
 def test_everyone_has_access_without_stripe(app, client, login):

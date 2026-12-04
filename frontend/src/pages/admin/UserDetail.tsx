@@ -99,6 +99,8 @@ export default function UserDetail() {
             {u.subscription.access.trial_ends_at && <> · teste {u.subscription.access.state === 'trial' ? 'até' : 'terminou em'} {formatDateTime(u.subscription.access.trial_ends_at)}</>}
             {' '}<button type="button" className="btn btn-link btn-sm" disabled={busy}
               onClick={() => act(() => api.patch(`/v1/admin/users/${u.id}`, { extend_trial_days: 7 }), 'Teste estendido em 7 dias.')}>Estender teste +7 dias</button>
+            {u.subscription.access.state === 'trial' && <button type="button" className="btn btn-link btn-sm" disabled={busy}
+              onClick={() => act(() => api.patch(`/v1/admin/users/${u.id}`, { end_trial: true }), 'Teste encerrado.')}>Encerrar teste agora</button>}
           </p>
         )}
         {!u.subscription?.status ? (

@@ -196,6 +196,12 @@ def update_user(user_id: int):
         if value != target.max_active_radars:
             admin_service.audit(admin, "user.limit", target, {"from": target.max_active_radars, "to": value})
             target.max_active_radars = value
+    if data.get("end_trial") is True:
+        from datetime import datetime, timezone
+
+        target.trial_ends_at = datetime.now(timezone.utc)
+        target.trial_expired_notified_at = None  # o aviso com o link sai na próxima rodada (até 15 min)
+        admin_service.audit(admin, "user.trial_end", target, {})
     if "extend_trial_days" in data:
         try:
             days = int(data["extend_trial_days"])

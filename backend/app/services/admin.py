@@ -59,6 +59,7 @@ ACTION_LABELS = {
     "user.delete": "Excluiu usuário",
     "user.limit": "Mudou limite de radares",
     "user.trial": "Estendeu o teste grátis",
+    "user.trial_end": "Encerrou o teste grátis",
     "user.admin": "Mudou acesso de administrador",
     "user.pause_radars": "Pausou os radares do usuário",
     "settings.update": "Mudou configurações",
