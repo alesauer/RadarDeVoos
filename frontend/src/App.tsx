@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './auth'
 import { BillingProvider } from './billing'
 import Layout from './components/Layout'
 import Audit from './pages/admin/Audit'
+import Finance from './pages/admin/Finance'
 import Health from './pages/admin/Health'
 import Overview from './pages/admin/Overview'
 import AdminSettings from './pages/admin/Settings'
@@ -33,6 +34,7 @@ function AppRoutes() {
                 <Route path="admin/usuarios" element={<Users />} />
                 <Route path="admin/usuarios/:id" element={<UserDetail />} />
                 <Route path="admin/configuracoes" element={<AdminSettings />} />
+                <Route path="admin/financeiro" element={<Finance />} />
                 <Route path="admin/auditoria" element={<Audit />} />
                 <Route path="admin/saude" element={<Health />} />
               </>

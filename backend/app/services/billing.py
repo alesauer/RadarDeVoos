@@ -40,6 +40,10 @@ HANDLED_EVENTS = (
     "customer.subscription.deleted",
     "invoice.payment_failed",
     "invoice.paid",
+    "invoice.finalized",
+    "invoice.voided",
+    "invoice.marked_uncollectible",
+    "charge.refunded",
 )
 
 
@@ -381,6 +385,10 @@ def apply_subscription(user: User, sub: Mapping, cfg: Mapping[str, Any]) -> None
     user.subscription_current_period_end = _period_end(sub)
     user.subscription_cancel_at_period_end = bool(sub.get("cancel_at_period_end") or sub.get("cancel_at"))
     user.subscription_updated_at = datetime.now(timezone.utc)
+    if sub.get("start_date"):
+        user.subscription_started_at = _ts(sub["start_date"])
+    ended = sub.get("ended_at") or (sub.get("canceled_at") if status in ("canceled", "incomplete_expired") else None)
+    user.subscription_ended_at = _ts(ended) if status not in PRO_STATUSES else None
     if was_pro and not has_pro(user):
         pause_excess_radars(user, cfg)
 
@@ -406,6 +414,22 @@ def handle_event(event: Mapping, cfg: Mapping[str, Any]) -> str:
     obj = (event.get("data") or {}).get("object") or {}
     if kind not in HANDLED_EVENTS:
         return f"ignorado: {kind}"
+
+    # Pagamentos para a área financeira. Uma falha aqui não atrapalha a assinatura.
+    if kind.startswith("invoice.") or kind.startswith("charge."):
+        from . import finance
+
+        try:
+            if kind.startswith("invoice."):
+                finance.record_invoice(obj, cfg, event_type=kind)
+            else:
+                finance.record_charge(obj, cfg)
+            db.session.commit()
+        except Exception:  # noqa: BLE001
+            db.session.rollback()
+            log.warning("não foi possível registrar o pagamento do evento %s", event.get("id"), exc_info=True)
+        if kind.startswith("charge.") or kind in ("invoice.finalized", "invoice.voided", "invoice.marked_uncollectible"):
+            return f"{kind}: pagamento registrado"
 
     if kind == "checkout.session.completed":
         if obj.get("mode") != "subscription" or not obj.get("subscription"):

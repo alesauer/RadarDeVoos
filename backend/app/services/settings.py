@@ -64,6 +64,14 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "group": "Custos da Ignav", "type": "float", "min": 0, "max": 1000, "label": "Preço por 1.000 consultas (US$)",
         "help": "Usado para calcular o gasto e o custo por usuário.",
     },
+    "PRO_PRICE_MONTHLY_BRL": {
+        "group": "Financeiro", "type": "float", "min": 0, "max": 10000, "label": "Preço mensal do Pro (R$)",
+        "help": "Só para as contas da área financeira (MRR de quem ainda não tem fatura paga). O preço cobrado é o do Stripe.",
+    },
+    "USD_BRL_RATE": {
+        "group": "Financeiro", "type": "float", "min": 0.01, "max": 100, "label": "Cotação do dólar (R$)",
+        "help": "Converte o custo da Ignav (US$) para comparar com a receita em reais.",
+    },
     "NOTIFY_MAX_OFFERS": {
         "group": "Avisos", "type": "int", "min": 1, "max": 10, "label": "Ofertas por aviso",
         "help": "Máximo de ofertas listadas em cada e-mail ou WhatsApp.",

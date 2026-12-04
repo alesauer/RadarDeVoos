@@ -113,6 +113,10 @@ class Config:
     STRIPE_PRO_MAX_ACTIVE_RADARS = int(os.getenv("STRIPE_PRO_MAX_ACTIVE_RADARS") or 10)
     #: Dias de teste grátis contados do primeiro acesso, sem cartão. Depois o app pede a assinatura.
     STRIPE_TRIAL_DAYS = int(os.getenv("STRIPE_TRIAL_DAYS") or 7)
+    #: Preço mensal do Pro (R$), usado no MRR de quem ainda não tem fatura paga registrada.
+    PRO_PRICE_MONTHLY_BRL = float(os.getenv("PRO_PRICE_MONTHLY_BRL") or 19.90)
+    #: Cotação do dólar para comparar o custo da Ignav (US$) com a receita (R$).
+    USD_BRL_RATE = float(os.getenv("USD_BRL_RATE") or 5.40)
 
     # E-mails com acesso de administrador (consumo da Ignav), separados por vírgula.
     ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()]

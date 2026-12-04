@@ -7,6 +7,7 @@ from .admin import admin_bp
 from .airports import airports_bp
 from .auth import auth_bp
 from .billing import billing_bp
+from .finance import finance_bp
 from .health import health_bp
 from .links import links_bp
 from .me import me_bp
@@ -20,6 +21,7 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(me_bp, url_prefix="/api/v1/me")
     app.register_blueprint(airports_bp, url_prefix="/api/v1/airports")
     app.register_blueprint(admin_bp, url_prefix="/api/v1/admin")
+    app.register_blueprint(finance_bp, url_prefix="/api/v1/admin/finance")
     app.register_blueprint(links_bp, url_prefix="/api/v1/r")
     app.register_blueprint(billing_bp, url_prefix="/api/v1/billing")
 

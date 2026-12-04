@@ -423,3 +423,18 @@ code { font-family: var(--font-mono); background: var(--color-cream); padding: 0
 .paywall-list li { margin: 0.25rem 0; }
 .trial-banner { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; justify-content: space-between; }
 .trial-banner p { margin: 0; }
+
+/* Área admin: financeiro */
+.filters-2 { margin-bottom: 0.5rem; }
+@media (min-width: 640px) { .filters.filters-2 { grid-template-columns: 2fr 1fr; } }
+.money-bars { margin: 0 0 1rem; display: grid; gap: 0.5rem; }
+.money-bars-plot { display: flex; align-items: flex-end; gap: 6px; height: 140px; border-bottom: var(--border-field); padding-bottom: 1.2rem; }
+.money-bars-plot div { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; position: relative; min-width: 14px; }
+.money-bars-plot div:hover { background: #F3F4F6; }
+.money-bars-plot span { width: 40%; max-width: 18px; min-height: 1px; }
+.money-bars-plot small { position: absolute; bottom: -1.2rem; font: 0.65rem var(--font-mono); white-space: nowrap; }
+.bar-rev { background: var(--color-horizon); }
+.bar-cost { background: var(--color-red); }
+.legend { display: inline-block; width: 0.8rem; height: 0.8rem; border: 1px solid var(--color-black); vertical-align: middle; margin: 0 0.25rem 0 0.5rem; }
+.table td.negative { color: var(--color-red-dark); font-weight: 700; }
+@media (max-width: 560px) { .money-bars-plot small { display: none; } .money-bars-plot div:nth-child(3n) small { display: block; } }

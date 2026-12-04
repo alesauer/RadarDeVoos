@@ -54,6 +54,9 @@ class User(db.Model):
     subscription_current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     subscription_cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     subscription_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Início da assinatura e quando terminou (cancelada/encerrada), como o Stripe informa.
+    subscription_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    subscription_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Fim do teste grátis (definido no primeiro acesso). Depois disso, só com assinatura.
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Quando avisamos (WhatsApp/e-mail) que o teste acabou, com o link de pagamento.

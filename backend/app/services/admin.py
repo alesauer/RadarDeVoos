@@ -64,6 +64,7 @@ ACTION_LABELS = {
     "user.pause_radars": "Pausou os radares do usuário",
     "settings.update": "Mudou configurações",
     "alert.test": "Enviou alerta de teste",
+    "finance.sync": "Sincronizou pagamentos com o Stripe",
 }
 
 
