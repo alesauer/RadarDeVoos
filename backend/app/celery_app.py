@@ -28,7 +28,7 @@ celery = Celery(
     broker=flask_app.config["CELERY_BROKER_URL"],
     backend=flask_app.config["CELERY_RESULT_BACKEND"],
     task_cls=FlaskTask,
-    include=["app.tasks.health", "app.tasks.radars"],
+    include=["app.tasks.health", "app.tasks.radars", "app.tasks.billing"],
 )
 celery.conf.update(
     timezone="America/Sao_Paulo",
@@ -44,6 +44,8 @@ celery.conf.update(
             "task": "app.tasks.radars.dispatch_due_radars",
             "schedule": float(flask_app.config["RADAR_DISPATCH_INTERVAL_SECONDS"]),
         },
+        # Fim do teste grátis: avisa com o link de pagamento (uma vez por pessoa).
+        "notify-expired-trials": {"task": "app.tasks.billing.notify_expired_trials", "schedule": 900.0},
         "alert-admins": {"task": "app.tasks.health.alert_admins", "schedule": 300.0},
         "purge-old-data": {
             "task": "app.tasks.radars.purge_old_data",

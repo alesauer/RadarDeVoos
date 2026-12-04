@@ -14,6 +14,21 @@ def status():
     return jsonify(subscription=billing.subscription_summary(current_user_or_404(), current_app.config))
 
 
+@billing_bp.post("/sync")
+@jwt_required()
+def sync():
+    """Atualiza o status direto no Stripe (o app chama ao voltar do Checkout ou do portal)."""
+    user = current_user_or_404()
+    session_id = ((request.get_json(silent=True) or {}).get("session_id") or "").strip() or None
+    try:
+        billing.sync_from_stripe(user, current_app.config, session_id)
+    except billing.BillingError as exc:
+        return error(exc.message, exc.status, code=exc.code)
+    except Exception:  # noqa: BLE001  (Stripe fora do ar: mostra o que já sabemos)
+        current_app.logger.warning("sync com o Stripe falhou para o usuário %s", user.id, exc_info=True)
+    return jsonify(subscription=billing.subscription_summary(user, current_app.config))
+
+
 @billing_bp.post("/checkout")
 @jwt_required()
 def checkout():

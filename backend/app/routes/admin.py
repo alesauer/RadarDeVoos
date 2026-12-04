@@ -196,6 +196,23 @@ def update_user(user_id: int):
         if value != target.max_active_radars:
             admin_service.audit(admin, "user.limit", target, {"from": target.max_active_radars, "to": value})
             target.max_active_radars = value
+    if "extend_trial_days" in data:
+        try:
+            days = int(data["extend_trial_days"])
+        except (TypeError, ValueError):
+            days = 0
+        if isinstance(data["extend_trial_days"], bool) or not 1 <= days <= 365:
+            return error("Use um número de dias de 1 a 365.", 422, code="validation_error",
+                         fields={"extend_trial_days": "Valor inválido."})
+        from datetime import datetime, timedelta, timezone
+
+        from ..services.billing import trial_end
+
+        now = datetime.now(timezone.utc)
+        base = max(trial_end(target, current_app.config) or now, now)
+        target.trial_ends_at = base + timedelta(days=days)
+        target.trial_expired_notified_at = None
+        admin_service.audit(admin, "user.trial", target, {"days": days, "until": target.trial_ends_at.isoformat()})
     if "is_admin" in data:
         value = bool(data["is_admin"])
         if target.id == admin.id and not value:

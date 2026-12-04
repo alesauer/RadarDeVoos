@@ -28,6 +28,8 @@ export type AdminSubscription = {
   stripe_customer_id: string | null
   stripe_subscription_id: string | null
   updated_at: string | null
+  trial_ends_at: string | null
+  access: import('../../types').Access
 }
 
 export type AdminUserRow = AdminUser & {

@@ -33,6 +33,10 @@ export const tokens = {
 let onSessionExpired: () => void = () => {}
 export function setSessionExpiredHandler(fn: () => void) { onSessionExpired = fn }
 
+// Avisado quando a API recusa por falta de assinatura (teste grátis acabou).
+let onPaymentRequired: () => void = () => {}
+export function setPaymentRequiredHandler(fn: () => void) { onPaymentRequired = fn }
+
 let refreshing: Promise<boolean> | null = null
 async function refreshAccess(): Promise<boolean> {
   const refresh = tokens.refresh
@@ -81,6 +85,7 @@ async function request<T>(method: string, path: string, body?: unknown, retry = 
     tokens.clear()
     onSessionExpired()
   }
+  if (resp.status === 402) onPaymentRequired()
   if (!resp.ok) {
     throw new ApiError(resp.status, data.error ?? `Erro inesperado (HTTP ${resp.status}).`, data.code, data.fields)
   }

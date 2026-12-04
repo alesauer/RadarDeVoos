@@ -1,5 +1,7 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth'
+import { shortDate, useBilling } from '../billing'
+import Subscribe from '../pages/Subscribe'
 import { useInstall, useOnline } from '../pwa'
 
 const ICONS: Record<string, string> = {
@@ -34,10 +36,32 @@ function InstallBanner() {
   )
 }
 
+function TrialBanner() {
+  const { sub } = useBilling()
+  const { pathname } = useLocation()
+  if (!sub || sub.access.state !== 'trial' || pathname === '/assinar') return null
+  const { trial_days_left: left, trial_days: total, trial_ends_at: end } = sub.access
+  const first = left >= total
+  return (
+    <div className="notice notice-ok trial-banner" role="status">
+      <p className="small">
+        {first
+          ? <>Bem-vindo! Você tem <strong>{total} dias</strong> para testar o Radar à vontade, sem cartão.</>
+          : <>Teste grátis: {left === 1 ? <>falta <strong>1 dia</strong></> : <>faltam <strong>{left} dias</strong></>}{end ? ` (até ${shortDate(end)})` : ''}.</>}
+      </p>
+      {sub.enabled && !first && <Link to="/assinar" className="btn btn-secondary btn-sm">Assinar</Link>}
+    </div>
+  )
+}
+
 export default function Layout() {
   const { user, logout } = useAuth()
   const online = useOnline()
   const { canInstall, install } = useInstall()
+  const { sub } = useBilling()
+  const { pathname } = useLocation()
+  // Teste vencido e sem assinatura: só a tela de pagamento (o perfil continua acessível).
+  const locked = Boolean(user && sub && !sub.access.has_access && !['/perfil', '/assinar'].includes(pathname))
   const links = user
     ? [
         { to: '/', label: 'Radares', icon: 'radar', end: true },
@@ -71,7 +95,8 @@ export default function Layout() {
       {!online && <p className="offline-banner" role="status">Sem internet. Mostrando o que já estava carregado; as ações voltam quando a conexão voltar.</p>}
       <main className={`page ${user ? 'has-tabbar' : 'page-landing'}`}>
         {user && <InstallBanner />}
-        <Outlet />
+        {user && <TrialBanner />}
+        {locked ? <Subscribe /> : <Outlet />}
       </main>
       {user && (
         <nav className="tabbar" aria-label="Navegação">

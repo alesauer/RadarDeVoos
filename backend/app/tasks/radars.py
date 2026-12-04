@@ -13,6 +13,7 @@ from ..models import EventLevel, EventSource, Radar, RadarStatus, User
 from ..services.events import record_event, record_run_problem
 from ..services.fare_cache import build_monitoring_ignav
 from ..services.monitoring import execute_radar, purge_old_data
+from ..services.billing import billing_enabled, expired_user_ids_query, has_access
 from ..services.notifications import RetryLater, create_run_notifications, create_run_summary, deliver
 from ..services.usage import create_budget_alerts
 
@@ -24,11 +25,18 @@ MAX_DISPATCH_PER_TICK = 50
 def claim_due_radars(now: datetime | None = None, limit: int = MAX_DISPATCH_PER_TICK) -> list[int]:
     """Reserva os radares vencidos empurrando o next_run_at (evita enfileirar duas vezes)."""
     now = now or datetime.now(timezone.utc)
-    rows = db.session.scalars(
+    stmt = (
         select(Radar)
         .where(Radar.status == RadarStatus.ACTIVE, Radar.next_run_at.is_not(None), Radar.next_run_at <= now)
         # Contas bloqueadas não consultam (e não gastam a Ignav) até serem reativadas.
         .where(Radar.user_id.not_in(select(User.id).where(User.is_blocked.is_(True))))
+    )
+    cfg = current_app.config
+    if billing_enabled(cfg):
+        # Teste vencido sem assinatura: o radar espera; ao assinar, volta a consultar na hora.
+        stmt = stmt.where(Radar.user_id.not_in(expired_user_ids_query(cfg, now)))
+    rows = db.session.scalars(
+        stmt
         .order_by(Radar.next_run_at)
         .limit(limit)
         .with_for_update(skip_locked=True)
@@ -65,6 +73,8 @@ def run_radar(radar_id: int) -> dict:
     owner = db.session.get(User, radar.user_id)
     if owner is None or owner.is_blocked:
         return {"radar_id": radar_id, "status": "blocked"}
+    if not has_access(owner, cfg):
+        return {"radar_id": radar_id, "status": "no_access"}
     service, billing = build_monitoring_ignav(cfg)
     result = execute_radar(radar, service, cfg, billing=billing)
     record_run_problem(result.run, radar)

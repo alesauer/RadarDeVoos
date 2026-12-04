@@ -33,8 +33,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "help": "Vale para quem tem assinatura ativa. O limite na ficha de uma pessoa ainda vale mais.",
     },
     "STRIPE_TRIAL_DAYS": {
-        "group": "Radares", "type": "int", "min": 0, "max": 60, "label": "Dias de teste grátis do Pro",
-        "help": "Só na primeira assinatura de cada pessoa. O cartão é pedido no início e cobrado no fim do teste. 0 = sem teste.",
+        "group": "Radares", "type": "int", "min": 0, "max": 60, "label": "Dias de teste grátis",
+        "help": "Contados do primeiro acesso, sem pedir cartão. Depois disso o app pede a assinatura. Vale para cadastros novos.",
     },
     "RADAR_FREQUENCIES_HOURS": {
         "group": "Radares", "type": "int_list", "min": 1, "max": 168, "label": "Frequências oferecidas (horas)",

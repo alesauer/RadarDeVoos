@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
+import { BillingProvider } from './billing'
 import Layout from './components/Layout'
 import Audit from './pages/admin/Audit'
 import Health from './pages/admin/Health'
@@ -11,6 +12,7 @@ import Login from './pages/Login'
 import Profile from './pages/Profile'
 import RadarForm from './pages/RadarForm'
 import Radars from './pages/Radars'
+import Subscribe from './pages/Subscribe'
 
 function AppRoutes() {
   const { user, loading } = useAuth()
@@ -24,6 +26,7 @@ function AppRoutes() {
             <Route path="radares/novo" element={<RadarForm />} />
             <Route path="radares/:id/editar" element={<RadarForm />} />
             <Route path="perfil" element={<Profile />} />
+            <Route path="assinar" element={<Subscribe />} />
             {user.is_admin && (
               <>
                 <Route path="admin" element={<Overview />} />
@@ -49,7 +52,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <BillingProvider>
+          <AppRoutes />
+        </BillingProvider>
       </AuthProvider>
     </BrowserRouter>
   )

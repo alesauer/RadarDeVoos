@@ -39,6 +39,11 @@ def login_with_google(identity: GoogleIdentity) -> User:
         # Conta nova. Não vinculamos automaticamente a outra conta pelo e-mail (apis.md, seção 6).
         user = User(google_sub=identity.sub, email=identity.email)
         db.session.add(user)
+        from flask import current_app
+
+        from .billing import start_trial
+
+        start_trial(user, current_app.config)
     user.email = identity.email
     # O nome pode ter sido editado no perfil: o do Google só preenche quando está vazio.
     user.name = user.name or identity.name

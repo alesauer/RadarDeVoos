@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { api, ApiError } from '../api'
 import { formatDateTime, formatMoney } from '../format'
-import type { Preferences, Subscription, Usage } from '../types'
+import { useBilling } from '../billing'
+import type { Preferences, Usage } from '../types'
 
 function formatPhone(digits: string | null) {
   if (!digits) return ''
@@ -56,41 +57,43 @@ function UsageCard({ usage, alert, onToggle, busy }: { usage: Usage; alert: bool
 
 function PlanCard() {
   const [params, setParams] = useSearchParams()
-  const [sub, setSub] = useState<Subscription | null>(null)
+  const { sub, sync, open } = useBilling()
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const result = params.get('assinatura')
 
   useEffect(() => {
+    const result = params.get('assinatura')
+    const sessionId = params.get('session_id')
+    if (!result) return
+    params.delete('assinatura'); params.delete('session_id'); setParams(params, { replace: true })
+    if (result === 'cancelada') { setMsg({ ok: false, text: 'Assinatura não concluída. Nada foi cobrado.' }); return }
+    if (result === 'portal') { sync(); return }
+    // Volta do Checkout: confirma direto no Stripe, sem esperar o webhook.
+    setMsg({ ok: true, text: 'Confirmando seu pagamento…' })
     let tries = 0
     let timer: number | undefined
-    const load = () => api.get<{ subscription: Subscription }>('/v1/billing').then((d) => {
-      setSub(d.subscription)
-      // Voltando do Checkout, o webhook do Stripe pode levar alguns segundos.
-      if (result === 'ok' && d.subscription.plan !== 'pro' && tries++ < 10) timer = window.setTimeout(load, 2000)
-    }).catch(() => {})
-    load()
-    if (result === 'ok') setMsg({ ok: true, text: 'Tudo certo! Seu plano Pro é liberado em instantes.' })
-    if (result === 'cancelada') setMsg({ ok: false, text: 'Assinatura não concluída. Nada foi cobrado.' })
-    if (result) { params.delete('assinatura'); setParams(params, { replace: true }) }
+    const check = async () => {
+      const s = await sync(sessionId)
+      if (s?.plan === 'pro') setMsg({ ok: true, text: 'Assinatura confirmada! Seu plano Pro já está ativo.' })
+      else if (tries++ < 5) timer = window.setTimeout(check, 3000)
+      else setMsg({ ok: false, text: 'O pagamento ainda não foi confirmado pelo Stripe. Recarregue a página em alguns instantes.' })
+    }
+    check()
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function go(path: '/v1/billing/checkout' | '/v1/billing/portal') {
+  async function go(what: 'checkout' | 'portal') {
     setBusy(true); setMsg(null)
-    try {
-      const { url } = await api.post<{ url: string }>(path)
-      window.location.assign(url)
-    } catch (e) {
-      setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'Não foi possível abrir o Stripe agora.' })
-      setBusy(false)
-    }
+    const err = await open(what)
+    if (err) { setMsg({ ok: false, text: err }); setBusy(false) }
   }
 
   if (!sub || (!sub.enabled && !sub.has_customer)) return null
   const pro = sub.plan === 'pro'
+  const { access } = sub
   const end = sub.current_period_end ? formatDateTime(sub.current_period_end).split(' ')[0].replace(',', '') : null
+  const trialEnd = access.trial_ends_at ? formatDateTime(access.trial_ends_at).split(' ')[0].replace(',', '') : null
 
   return (
     <section className="card profile-section">
@@ -98,21 +101,25 @@ function PlanCard() {
       {msg && <p className={`notice ${msg.ok ? 'notice-ok' : ''}`} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
       {pro ? (
         <>
-          <p><strong>Pro</strong>{sub.status === 'past_due' ? ' · pagamento pendente' : sub.status === 'trialing' ? ' · teste grátis' : ''}: até {sub.max_active} radares ativos.</p>
+          <p><strong>Pro · {sub.status_label ?? 'Ativa'}</strong>: até {sub.max_active} radares ativos.</p>
           {end && <p className="muted small">{sub.cancel_at_period_end
-            ? `Cancelado: o Pro vale até ${end}. Depois os radares acima de ${sub.free_max_active} são pausados.`
-            : sub.status === 'trialing' ? `Teste grátis até ${end}. A primeira cobrança é nesse dia; cancele antes se não quiser continuar.` : `Renova em ${end}.`}</p>}
-          {sub.status === 'past_due' && <p className="muted small">Não conseguimos cobrar o cartão. Atualize a forma de pagamento para não perder o Pro.</p>}
+            ? `Cancelada: o Pro vale até ${end}. Depois disso o app pede uma nova assinatura.`
+            : `Renova em ${end}.`}</p>}
+          {sub.status === 'past_due' && <p className="muted small">Não conseguimos cobrar o cartão. Atualize a forma de pagamento para não perder o acesso.</p>}
         </>
-      ) : (
+      ) : access.state === 'trial' ? (
         <>
-          <p><strong>Grátis</strong>: até {sub.max_active} radares ativos.</p>
-          {sub.enabled && <p className="muted small">Com o Pro você monitora até {sub.pro_max_active} radares ao mesmo tempo.{sub.trial_days > 0 ? ` Teste grátis por ${sub.trial_days} dias: o cartão só é cobrado depois, e dá para cancelar antes sem pagar nada.` : ''} Pagamento seguro pelo Stripe; cancele quando quiser.</p>}
+          <p><strong>Teste grátis</strong>: {access.trial_days_left === 1 ? 'falta 1 dia' : `faltam ${access.trial_days_left} dias`}{trialEnd ? ` (até ${trialEnd})` : ''}, com até {sub.max_active} radares ativos.</p>
+          <p className="muted small">Depois do teste, o Pro libera até {sub.pro_max_active} radares. Pagamento seguro pelo Stripe; cancele quando quiser.</p>
         </>
+      ) : access.state === 'expired' ? (
+        <p><strong>Teste encerrado</strong>{trialEnd ? ` em ${trialEnd}` : ''}. Assine para voltar a usar os radares.</p>
+      ) : (
+        <p>Até {sub.max_active} radares ativos.</p>
       )}
       <div className="radar-actions">
-        {!pro && sub.enabled && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => go('/v1/billing/checkout')}>{sub.trial_days > 0 ? `Testar o Pro grátis por ${sub.trial_days} dias` : 'Assinar o Pro'}</button>}
-        {sub.has_customer && (pro || sub.status) && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => go('/v1/billing/portal')}>Gerenciar assinatura</button>}
+        {!pro && sub.enabled && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => go('checkout')}>Assinar o Pro</button>}
+        {sub.has_customer && (pro || sub.status) && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => go('portal')}>Gerenciar assinatura</button>}
       </div>
     </section>
   )

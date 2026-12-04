@@ -83,6 +83,8 @@ export default function Users() {
                   <div className="user-badges">
                     {u.is_admin && <span className="badge badge-info">Admin</span>}
                     {u.subscription?.plan === 'pro' && <span className={`badge ${u.subscription.status === 'past_due' ? 'badge-warning' : 'badge-active'}`}>Pro{u.subscription.status === 'past_due' ? ' · pendente' : ''}</span>}
+                    {u.subscription?.access?.state === 'trial' && <span className="badge badge-info">Teste</span>}
+                    {u.subscription?.access?.state === 'expired' && <span className="badge badge-paused">Teste encerrado</span>}
                     {u.is_blocked && <span className="badge badge-error">Bloqueado</span>}
                   </div>
                 </div>

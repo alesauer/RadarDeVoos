@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 
 from sqlalchemy import select
@@ -76,11 +76,85 @@ def effective_max_active(user: User | None, cfg: Mapping[str, Any]) -> int:
     return free
 
 
-def trial_days_for(user: User, cfg: Mapping[str, Any]) -> int:
-    """Teste grátis só na primeira assinatura: quem já teve uma vai direto para a cobrança."""
-    if user.stripe_subscription_id:
-        return 0
+# Teste grátis e acesso ---------------------------------------------------------------
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def trial_days(cfg: Mapping[str, Any]) -> int:
     return max(int(cfg.get("STRIPE_TRIAL_DAYS") or 0), 0)
+
+
+def start_trial(user: User, cfg: Mapping[str, Any], now: datetime | None = None) -> None:
+    """Marca o fim do teste grátis no primeiro acesso (não mexe se já houver prazo)."""
+    if user.trial_ends_at is None:
+        user.trial_ends_at = (now or datetime.now(timezone.utc)) + timedelta(days=trial_days(cfg))
+
+
+def trial_end(user: User, cfg: Mapping[str, Any]) -> datetime | None:
+    if user.trial_ends_at is not None:
+        return _aware(user.trial_ends_at)
+    created = _aware(user.created_at)
+    return created + timedelta(days=trial_days(cfg)) if created else None
+
+
+def in_trial(user: User, cfg: Mapping[str, Any], now: datetime | None = None) -> bool:
+    end = trial_end(user, cfg)
+    return bool(end and end > (now or datetime.now(timezone.utc)))
+
+
+def has_access(user: User | None, cfg: Mapping[str, Any], now: datetime | None = None) -> bool:
+    """Pode usar o app: assinante, dentro do teste, administrador ou cobrança desligada."""
+    from .auth import is_admin
+
+    if user is None:
+        return False
+    if not billing_enabled(cfg) or has_pro(user) or is_admin(user):
+        return True
+    return in_trial(user, cfg, now)
+
+
+def access_summary(user: User, cfg: Mapping[str, Any], now: datetime | None = None) -> dict:
+    from .auth import is_admin
+
+    now = now or datetime.now(timezone.utc)
+    end = trial_end(user, cfg)
+    if not billing_enabled(cfg):
+        state = "open"
+    elif has_pro(user):
+        state = "subscribed"
+    elif is_admin(user):
+        state = "admin"
+    elif end and end > now:
+        state = "trial"
+    else:
+        state = "expired"
+    left = (end - now).total_seconds() / 86400 if end else 0
+    return {
+        "has_access": state != "expired",
+        "state": state,
+        "trial_ends_at": _iso(end),
+        "trial_days": trial_days(cfg),
+        "trial_days_left": max(int(-(-left // 1)), 0),  # arredonda para cima
+    }
+
+
+def expired_user_ids_query(cfg: Mapping[str, Any], now: datetime):
+    """Ids de quem está sem acesso (teste vencido e sem assinatura), para o worker não consultar."""
+    from sqlalchemy import func, or_
+
+    admins = [e.lower() for e in cfg.get("ADMIN_EMAILS") or []] or [""]
+    created_cutoff = now - timedelta(days=trial_days(cfg))
+    return (
+        select(User.id)
+        .where(User.is_admin.is_(False), func.lower(User.email).not_in(admins))
+        .where(or_(User.subscription_status.is_(None), User.subscription_status.not_in(PRO_STATUSES)))
+        .where(or_(User.trial_ends_at <= now, (User.trial_ends_at.is_(None) & (User.created_at <= created_cutoff))))
+    )
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -100,7 +174,7 @@ def subscription_summary(user: User, cfg: Mapping[str, Any]) -> dict:
         "current_period_end": _iso(user.subscription_current_period_end),
         "cancel_at_period_end": bool(user.subscription_cancel_at_period_end),
         "has_customer": bool(user.stripe_customer_id),
-        "trial_days": trial_days_for(user, cfg),
+        "access": access_summary(user, cfg),
         "max_active": effective_max_active(user, cfg),
         "free_max_active": int(cfg["RADAR_MAX_ACTIVE_PER_USER"]),
         "pro_max_active": max(int(cfg.get("STRIPE_PRO_MAX_ACTIVE_RADARS") or 0), int(cfg["RADAR_MAX_ACTIVE_PER_USER"])),
@@ -117,6 +191,7 @@ def admin_summary(user: User) -> dict:
         "stripe_customer_id": user.stripe_customer_id,
         "stripe_subscription_id": user.stripe_subscription_id,
         "updated_at": _iso(user.subscription_updated_at),
+        "trial_ends_at": _iso(user.trial_ends_at),
     }
 
 
@@ -151,6 +226,15 @@ def stripe_create_portal(cfg: Mapping[str, Any], params: dict) -> dict:
 
 def stripe_retrieve_subscription(cfg: Mapping[str, Any], subscription_id: str) -> dict:
     return _to_dict(_client(cfg).v1.subscriptions.retrieve(subscription_id))
+
+
+def stripe_retrieve_checkout(cfg: Mapping[str, Any], session_id: str) -> dict:
+    return _to_dict(_client(cfg).v1.checkout.sessions.retrieve(session_id))
+
+
+def stripe_list_subscriptions(cfg: Mapping[str, Any], customer_id: str) -> list[dict]:
+    result = _to_dict(_client(cfg).v1.subscriptions.list(params={"customer": customer_id, "status": "all", "limit": 10}))
+    return result.get("data") or []
 
 
 def verify_webhook(payload: bytes, signature: str, secret: str) -> dict:
@@ -189,12 +273,8 @@ def create_checkout_url(user: User, cfg: Mapping[str, Any]) -> str:
     if has_pro(user):
         raise BillingError("Você já assina o Pro. Use \"Gerenciar assinatura\" para alterar.", 409, "already_subscribed")
     app_url = cfg["APP_URL"].rstrip("/")
+    # O teste grátis é do app (a partir do cadastro); no Checkout a cobrança é imediata.
     subscription_data: dict[str, Any] = {"metadata": {"user_id": str(user.id)}}
-    trial = trial_days_for(user, cfg)
-    if trial:
-        # O cartão é pedido já no Checkout; sem forma de pagamento no fim do teste, cancela.
-        subscription_data["trial_period_days"] = trial
-        subscription_data["trial_settings"] = {"end_behavior": {"missing_payment_method": "cancel"}}
     session = stripe_create_checkout(cfg, {
         "mode": "subscription",
         "customer": _ensure_customer(user, cfg),
@@ -204,10 +284,38 @@ def create_checkout_url(user: User, cfg: Mapping[str, Any]) -> str:
         "subscription_data": subscription_data,
         "allow_promotion_codes": True,
         "locale": "pt-BR",
-        "success_url": f"{app_url}/perfil?assinatura=ok",
+        "success_url": f"{app_url}/perfil?assinatura=ok&session_id={{CHECKOUT_SESSION_ID}}",
         "cancel_url": f"{app_url}/perfil?assinatura=cancelada",
     })
     return session["url"]
+
+
+def sync_from_stripe(user: User, cfg: Mapping[str, Any], session_id: str | None = None) -> None:
+    """Busca a assinatura direto no Stripe, sem depender do webhook (volta do Checkout/portal)."""
+    if not cfg.get("STRIPE_SECRET_KEY"):
+        return
+    sub_id = None
+    if session_id:
+        session = stripe_retrieve_checkout(cfg, session_id)
+        customer = session.get("customer")
+        customer = customer.get("id") if isinstance(customer, Mapping) else customer
+        owner = (session.get("client_reference_id") or "") == str(user.id) or (
+            customer and customer == user.stripe_customer_id)
+        if not owner:
+            raise BillingError("Esse pagamento não é desta conta.", 403, "forbidden")
+        if customer and not user.stripe_customer_id:
+            user.stripe_customer_id = customer
+        sub = session.get("subscription")
+        sub_id = sub.get("id") if isinstance(sub, Mapping) else sub
+    if sub_id:
+        apply_subscription(user, stripe_retrieve_subscription(cfg, sub_id), cfg)
+    elif user.stripe_customer_id:
+        subs = stripe_list_subscriptions(cfg, user.stripe_customer_id)
+        if subs:
+            # A mais relevante: uma que dá acesso; senão, a mais recente.
+            subs.sort(key=lambda x: (x.get("status") in PRO_STATUSES, x.get("created") or 0), reverse=True)
+            apply_subscription(user, subs[0], cfg)
+    db.session.commit()
 
 
 def create_portal_url(user: User, cfg: Mapping[str, Any]) -> str:
@@ -217,7 +325,7 @@ def create_portal_url(user: User, cfg: Mapping[str, Any]) -> str:
         raise BillingError("Você ainda não tem assinatura.", 404, "no_customer")
     session = stripe_create_portal(cfg, {
         "customer": user.stripe_customer_id,
-        "return_url": f"{cfg['APP_URL'].rstrip('/')}/perfil",
+        "return_url": f"{cfg['APP_URL'].rstrip('/')}/perfil?assinatura=portal",
     })
     return session["url"]
 
@@ -331,3 +439,61 @@ def handle_event(event: Mapping, cfg: Mapping[str, Any]) -> str:
     apply_subscription(user, sub, cfg)
     db.session.commit()
     return f"{kind}: usuário {user.id} -> {user.subscription_status}"
+
+
+# Aviso de fim do teste -------------------------------------------------------------
+
+
+def trial_expired_message(user: User, cfg: Mapping[str, Any]) -> tuple[str, str]:
+    link = f"{(cfg.get('APP_URL') or '').rstrip('/')}/assinar"
+    first = (user.name or "").split(" ")[0]
+    subject = "Seu teste grátis do Radar de Passagens acabou"
+    text = (
+        f"Olá{', ' + first if first else ''}! Seus {trial_days(cfg)} dias de teste grátis do Radar de Passagens acabaram "
+        "e os seus radares estão parados.\n\n"
+        f"Para continuar recebendo as ofertas, assine o plano Pro por este link:\n{link}\n\n"
+        "Assim que o pagamento for confirmado, os radares voltam a consultar na hora."
+    )
+    return subject, text
+
+
+def notify_expired_trials(cfg: Mapping[str, Any], now: datetime | None = None) -> list[int]:
+    """Cria (uma única vez por pessoa) o aviso de fim do teste com o link de pagamento.
+
+    Vai no WhatsApp quando há número cadastrado e por e-mail. Devolve os ids a enviar.
+    """
+    from ..models import Notification, NotificationChannel, NotificationStatus
+    from .notifications import channel_configured
+
+    if not billing_enabled(cfg):
+        return []
+    now = now or datetime.now(timezone.utc)
+    users = db.session.scalars(
+        select(User).where(User.id.in_(expired_user_ids_query(cfg, now)),
+                           User.trial_expired_notified_at.is_(None), User.is_blocked.is_(False))
+    ).all()
+    ids: list[int] = []
+    for user in users:
+        subject, text = trial_expired_message(user, cfg)
+        targets = [(NotificationChannel.EMAIL, user.email)] if user.email else []
+        if user.whatsapp_phone:
+            targets.append((NotificationChannel.WHATSAPP, user.whatsapp_phone))
+        for channel, recipient in targets:
+            notif = Notification(
+                user_id=user.id, channel=channel, dedupe_key=f"trial-expired:{user.id}:{channel}",
+                recipient=recipient, subject=subject,
+                body_text=text if channel == NotificationChannel.EMAIL else f"*{subject}*\n\n{text}",
+                created_at=now,
+            )
+            if not channel_configured(channel, cfg):
+                notif.status = NotificationStatus.SKIPPED
+                notif.error = "Canal não configurado no servidor."
+            db.session.add(notif)
+            db.session.flush()
+            if notif.status == NotificationStatus.PENDING:
+                ids.append(notif.id)
+        user.trial_expired_notified_at = now
+    db.session.commit()
+    if users:
+        log.info("fim do teste avisado para %d usuário(s)", len(users))
+    return ids

@@ -36,7 +36,7 @@ const FAQ = [
   },
   {
     q: 'Preciso pagar alguma coisa?',
-    a: 'Hoje não há cobrança para usar o Radar e você não precisa cadastrar cartão de crédito. Basta entrar com sua conta Google.',
+    a: 'Você testa grátis por 7 dias, sem cadastrar cartão: basta entrar com sua conta Google. Depois, para continuar, é só assinar o plano Pro pelo Stripe, e dá para cancelar quando quiser.',
   },
   {
     q: 'Quantos radares posso criar?',

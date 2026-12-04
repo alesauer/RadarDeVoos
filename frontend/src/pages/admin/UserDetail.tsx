@@ -93,8 +93,16 @@ export default function UserDetail() {
 
       <section className="card profile-section">
         <h2>Assinatura</h2>
+        {u.subscription?.access && (
+          <p className="small">
+            Acesso: <strong>{{ open: 'liberado (cobrança desligada)', subscribed: 'assinante', admin: 'administrador', trial: 'em teste grátis', expired: 'teste encerrado, sem assinatura' }[u.subscription.access.state]}</strong>
+            {u.subscription.access.trial_ends_at && <> · teste {u.subscription.access.state === 'trial' ? 'até' : 'terminou em'} {formatDateTime(u.subscription.access.trial_ends_at)}</>}
+            {' '}<button type="button" className="btn btn-link btn-sm" disabled={busy}
+              onClick={() => act(() => api.patch(`/v1/admin/users/${u.id}`, { extend_trial_days: 7 }), 'Teste estendido em 7 dias.')}>Estender teste +7 dias</button>
+          </p>
+        )}
         {!u.subscription?.status ? (
-          <p className="muted small">Plano grátis, nunca assinou.{u.subscription?.stripe_customer_id ? ' Já abriu o checkout do Stripe.' : ''}</p>
+          <p className="muted small">Nunca assinou.{u.subscription?.stripe_customer_id ? ' Já abriu o checkout do Stripe.' : ''}</p>
         ) : (
           <>
             <dl className="stats stats-4">

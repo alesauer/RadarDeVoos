@@ -37,6 +37,8 @@ def stripe_on(app, monkeypatch):
     monkeypatch.setattr(billing, "stripe_create_checkout", checkout)
     monkeypatch.setattr(billing, "stripe_create_portal", portal)
     monkeypatch.setattr(billing, "stripe_retrieve_subscription", lambda cfg, sid: subs[sid])
+    monkeypatch.setattr(billing, "stripe_retrieve_checkout", lambda cfg, sid: app.extensions["_fake_session"])
+    monkeypatch.setattr(billing, "stripe_list_subscriptions", lambda cfg, cus: [])
     return calls, subs
 
 
@@ -73,9 +75,8 @@ def test_checkout_creates_customer_and_session(app, client, login, stripe_on):
     assert resp.status_code == 200 and resp.get_json()["url"].startswith("https://checkout.stripe.test")
     params = calls["checkout"][0]
     assert params["mode"] == "subscription" and params["line_items"][0]["price"] == "price_pro"
-    assert params["success_url"] == "https://radar.test/perfil?assinatura=ok"
-    assert params["subscription_data"]["trial_period_days"] == 7
-    assert params["payment_method_collection"] == "always"
+    assert params["success_url"] == "https://radar.test/perfil?assinatura=ok&session_id={CHECKOUT_SESSION_ID}"
+    assert "trial_period_days" not in params["subscription_data"]
     user = db.session.scalar(db.select(User))
     assert user.stripe_customer_id == f"cus_{user.id}" and params["customer"] == user.stripe_customer_id
     # Segunda vez reaproveita o cliente.
@@ -160,20 +161,104 @@ def test_unknown_user_and_unhandled_events_are_acknowledged(client, login, strip
     assert send(client, {"id": "e2", "type": "charge.succeeded", "data": {"object": {}}}).status_code == 200
 
 
-def test_trial_only_on_first_subscription(app, client, login, stripe_on):
+
+def expire_trial(user):
+    from datetime import datetime, timedelta, timezone
+
+    user.trial_ends_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db.session.commit()
+
+
+def test_trial_starts_on_first_login_and_blocks_after(app, client, login, stripe_on):
     calls, subs = stripe_on
     h = login()
-    assert client.get("/api/v1/billing", headers=h).get_json()["subscription"]["trial_days"] == 7
+    access = client.get("/api/v1/billing", headers=h).get_json()["subscription"]["access"]
+    assert access["state"] == "trial" and access["trial_days_left"] == 7 and access["has_access"]
+    assert client.post("/api/v1/radars", json=payload(), headers=h).status_code == 201
+
+    user = db.session.scalar(db.select(User))
+    expire_trial(user)
+    access = client.get("/api/v1/billing", headers=h).get_json()["subscription"]["access"]
+    assert access["state"] == "expired" and not access["has_access"]
+    resp = client.get("/api/v1/radars", headers=h)
+    assert resp.status_code == 402 and resp.get_json()["code"] == "payment_required"
+    # O worker não consulta quem está sem acesso.
+    from datetime import datetime, timezone
+
+    from app.tasks.radars import claim_due_radars
+
+    radar = db.session.scalar(db.select(Radar))
+    radar.next_run_at = datetime.now(timezone.utc)
+    db.session.commit()
+    assert claim_due_radars() == []
+
+    # Pagou: libera na hora pelo sync, mesmo sem webhook.
+    client.post("/api/v1/billing/checkout", headers=h)
+    calls.setdefault("sessions", {})
+    subs["sub_p"] = sub_obj("sub_p", user.stripe_customer_id, "active", user.id)
+    app.extensions["_fake_session"] = {"id": "cs_1", "customer": user.stripe_customer_id,
+                                       "client_reference_id": str(user.id), "subscription": "sub_p"}
+    resp = client.post("/api/v1/billing/sync", headers=h, json={"session_id": "cs_1"})
+    sub = resp.get_json()["subscription"]
+    assert sub["plan"] == "pro" and sub["access"]["state"] == "subscribed"
+    assert client.get("/api/v1/radars", headers=h).status_code == 200
+    radar.next_run_at = datetime.now(timezone.utc)
+    db.session.commit()
+    assert claim_due_radars() == [radar.id]
+
+
+def test_sync_rejects_other_users_session(app, client, login, stripe_on):
+    h = login()
+    app.extensions["_fake_session"] = {"id": "cs_x", "customer": "cus_other", "client_reference_id": "999",
+                                       "subscription": "sub_x"}
+    assert client.post("/api/v1/billing/sync", headers=h, json={"session_id": "cs_x"}).status_code == 403
+
+
+def test_sync_without_session_lists_customer_subscriptions(app, client, login, stripe_on, monkeypatch):
+    _, subs = stripe_on
+    h = login()
     client.post("/api/v1/billing/checkout", headers=h)
     user = db.session.scalar(db.select(User))
-    subs["sub_t"] = sub_obj("sub_t", user.stripe_customer_id, "trialing", user.id)
-    send(client, {"id": "e", "type": "customer.subscription.created", "data": {"object": subs["sub_t"]}})
-    sub = client.get("/api/v1/billing", headers=h).get_json()["subscription"]
-    assert sub["plan"] == "pro" and sub["status"] == "trialing"
+    monkeypatch.setattr(billing, "stripe_list_subscriptions", lambda cfg, cus: [
+        {**sub_obj("old", cus, "canceled"), "created": 1}, {**sub_obj("new", cus, "active"), "created": 2}])
+    sub = client.post("/api/v1/billing/sync", headers=h, json={}).get_json()["subscription"]
+    assert sub["plan"] == "pro"
 
-    subs["sub_t"] = sub_obj("sub_t", user.stripe_customer_id, "canceled", user.id)
-    send(client, {"id": "e2", "type": "customer.subscription.deleted", "data": {"object": subs["sub_t"]}})
-    sub = client.get("/api/v1/billing", headers=h).get_json()["subscription"]
-    assert sub["plan"] == "free" and sub["trial_days"] == 0
-    client.post("/api/v1/billing/checkout", headers=h)
-    assert "trial_period_days" not in calls["checkout"][-1]["subscription_data"]
+
+def test_expired_trial_notification_once_with_link(app, client, login, stripe_on):
+    from app.models import Notification
+
+    h = login()
+    client.patch("/api/v1/me/preferences", headers=h, json={"whatsapp_phone": "(11) 98765-4321"})
+    user = db.session.scalar(db.select(User))
+    assert billing.notify_expired_trials(app.config) == []
+    expire_trial(user)
+    billing.notify_expired_trials(app.config)
+    notes = db.session.scalars(db.select(Notification)).all()
+    assert {n.channel for n in notes} == {"email", "whatsapp"}
+    assert all("https://radar.test/assinar" in n.body_text for n in notes)
+    billing.notify_expired_trials(app.config)
+    assert db.session.query(Notification).count() == 2
+
+
+def test_admin_extends_trial_and_admins_never_expire(app, client, login, stripe_on):
+    app.config["ADMIN_EMAILS"] = ["chefe@example.com"]
+    admin = login(sub="g-admin", email="chefe@example.com")
+    boss = db.session.scalar(db.select(User).where(User.email == "chefe@example.com"))
+    expire_trial(boss)
+    assert client.get("/api/v1/radars", headers=admin).status_code == 200
+    h = login(sub="g-ana", email="ana@example.com")
+    ana = db.session.scalar(db.select(User).where(User.email == "ana@example.com"))
+    expire_trial(ana)
+    assert client.get("/api/v1/radars", headers=h).status_code == 402
+    resp = client.patch(f"/api/v1/admin/users/{ana.id}", headers=admin, json={"extend_trial_days": 3})
+    assert resp.status_code == 200
+    assert client.get("/api/v1/radars", headers=h).status_code == 200
+    assert client.get("/api/v1/billing", headers=h).get_json()["subscription"]["access"]["trial_days_left"] == 3
+
+
+def test_everyone_has_access_without_stripe(app, client, login):
+    h = login()
+    expire_trial(db.session.scalar(db.select(User)))
+    assert client.get("/api/v1/radars", headers=h).status_code == 200
+    assert client.get("/api/v1/billing", headers=h).get_json()["subscription"]["access"]["state"] == "open"

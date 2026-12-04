@@ -22,6 +22,27 @@ from .utils import current_user_or_404, error
 radars_bp = Blueprint("radars", __name__)
 
 
+@radars_bp.before_request
+def _require_access():
+    """Teste grátis vencido e sem assinatura: os radares ficam fechados até assinar."""
+    from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
+
+    from ..models import User
+    from ..services.billing import has_access
+
+    if request.method == "OPTIONS":
+        return None
+    try:
+        verify_jwt_in_request()
+        user = db.session.get(User, int(get_jwt_identity()))
+    except Exception:  # noqa: BLE001  (o próprio jwt_required da rota responde 401)
+        return None
+    if user is not None and not user.is_blocked and not has_access(user, current_app.config):
+        return error("Seu período de teste acabou. Assine para continuar usando os radares.", 402,
+                     code="payment_required")
+    return None
+
+
 def _own_radar(radar_id: int) -> Radar:
     """Só o dono enxerga o radar (RNF005); para os outros ele simplesmente não existe."""
     user = current_user_or_404()

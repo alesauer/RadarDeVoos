@@ -24,7 +24,7 @@ from ..models import (
     UserActivityDay,
 )
 from .auth import is_admin, is_admin_email
-from .billing import PRO_STATUSES, effective_max_active
+from .billing import PRO_STATUSES, access_summary, effective_max_active
 from .billing import admin_summary as billing_admin_summary
 
 
@@ -58,6 +58,7 @@ ACTION_LABELS = {
     "user.unblock": "Reativou usuário",
     "user.delete": "Excluiu usuário",
     "user.limit": "Mudou limite de radares",
+    "user.trial": "Estendeu o teste grátis",
     "user.admin": "Mudou acesso de administrador",
     "user.pause_radars": "Pausou os radares do usuário",
     "settings.update": "Mudou configurações",
@@ -144,7 +145,7 @@ def user_summary(user: User, cfg: Mapping[str, Any]) -> dict:
         "blocked_reason": user.blocked_reason,
         "max_active_radars": user.max_active_radars,
         "effective_max_active": effective_max_active(user, cfg),
-        "subscription": billing_admin_summary(user),
+        "subscription": {**billing_admin_summary(user), "access": access_summary(user, cfg)},
         "created_at": _iso(user.created_at),
         "last_login_at": _iso(user.last_login_at),
         "last_seen_at": _iso(user.last_seen_at or user.last_login_at),
