@@ -438,3 +438,15 @@ code { font-family: var(--font-mono); background: var(--color-cream); padding: 0
 .legend { display: inline-block; width: 0.8rem; height: 0.8rem; border: 1px solid var(--color-black); vertical-align: middle; margin: 0 0.25rem 0 0.5rem; }
 .table td.negative { color: var(--color-red-dark); font-weight: 700; }
 @media (max-width: 560px) { .money-bars-plot small { display: none; } .money-bars-plot div:nth-child(3n) small { display: block; } }
+/* Admin > Notificações (régua de engajamento) */
+.rule-list { display: grid; gap: 1rem; margin-top: 1rem; }
+.rule-card { display: grid; gap: 0.5rem; }
+.rule-card h2 { font-size: 1.05rem; margin: 0; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.msg-preview { display: grid; gap: 0.35rem; padding: 0.75rem; background: var(--color-cream); border: 1px dashed var(--color-gray-600); border-radius: var(--radius-default); }
+.msg-preview p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-preview ul { margin: 0; padding-left: 1.1rem; }
+.textarea { width: 100%; padding: 0.6rem 0.75rem; font: inherit; font-size: 16px; border: var(--border-field); border-radius: var(--radius-default); background: var(--color-cream); color: var(--color-black); resize: vertical; }
+.textarea[aria-invalid=true] { border-color: var(--color-red-dark); border-width: 3px; }
+.var-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.var-chips .btn { font-family: var(--font-mono); font-size: 0.75rem; min-height: 34px; padding: 0.2rem 0.5rem; }

@@ -5,6 +5,7 @@ import Layout from './components/Layout'
 import Audit from './pages/admin/Audit'
 import Finance from './pages/admin/Finance'
 import Health from './pages/admin/Health'
+import Notifications from './pages/admin/Notifications'
 import Overview from './pages/admin/Overview'
 import AdminSettings from './pages/admin/Settings'
 import UserDetail from './pages/admin/UserDetail'
@@ -33,6 +34,7 @@ function AppRoutes() {
                 <Route path="admin" element={<Overview />} />
                 <Route path="admin/usuarios" element={<Users />} />
                 <Route path="admin/usuarios/:id" element={<UserDetail />} />
+                <Route path="admin/notificacoes" element={<Notifications />} />
                 <Route path="admin/configuracoes" element={<AdminSettings />} />
                 <Route path="admin/financeiro" element={<Finance />} />
                 <Route path="admin/auditoria" element={<Audit />} />

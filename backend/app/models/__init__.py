@@ -1,6 +1,7 @@
 """Modelos SQLAlchemy. Importe aqui cada modelo novo para o Alembic detectá-lo."""
 from .admin import AdminAuditLog, AppSetting, TrackedLink, UserActivityDay
 from .finance import Payment, PaymentStatus
+from .engagement import EngagementChannel, EngagementRule, EngagementTrigger, MessageTemplate
 from .monitoring import (
     Notification,
     NotificationChannel,
@@ -22,4 +23,5 @@ __all__ = [
     "SystemEvent", "EventLevel", "EventSource",
     "UserActivityDay", "AppSetting", "AdminAuditLog", "TrackedLink",
     "Payment", "PaymentStatus",
+    "EngagementRule", "EngagementTrigger", "EngagementChannel", "MessageTemplate",
 ]

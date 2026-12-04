@@ -65,6 +65,14 @@ ACTION_LABELS = {
     "settings.update": "Mudou configurações",
     "alert.test": "Enviou alerta de teste",
     "finance.sync": "Sincronizou pagamentos com o Stripe",
+    "engagement.rule_create": "Criou regra de notificação",
+    "engagement.rule_update": "Mudou regra de notificação",
+    "engagement.rule_delete": "Excluiu regra de notificação",
+    "engagement.template_create": "Criou template de mensagem",
+    "engagement.template_update": "Mudou template de mensagem",
+    "engagement.template_delete": "Excluiu template de mensagem",
+    "engagement.test": "Enviou teste de notificação",
+    "engagement.run": "Rodou regra de notificação",
 }
 
 

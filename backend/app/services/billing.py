@@ -481,42 +481,47 @@ def trial_expired_message(user: User, cfg: Mapping[str, Any]) -> tuple[str, str]
     return subject, text
 
 
-def notify_expired_trials(cfg: Mapping[str, Any], now: datetime | None = None) -> list[int]:
+def notify_expired_trials(cfg: Mapping[str, Any], now: datetime | None = None, *,
+                          ignore_window: bool = False) -> list[int]:
     """Cria (uma única vez por pessoa) o aviso de fim do teste com o link de pagamento.
 
-    Vai no WhatsApp quando há número cadastrado e por e-mail. Devolve os ids a enviar.
+    O texto, o canal, o horário e o liga/desliga vêm da regra "Fim do teste grátis" da
+    área admin > Notificações. Devolve os ids a enviar.
     """
-    from ..models import Notification, NotificationChannel, NotificationStatus
-    from .notifications import channel_configured
+    from ..models import NotificationStatus
+    from .engagement import build_notification, compose, in_send_window, system_rule, targets_for
 
     if not billing_enabled(cfg):
         return []
     now = now or datetime.now(timezone.utc)
+    rule = system_rule()
+    if rule is not None and (not rule.enabled or (not ignore_window and not in_send_window(rule, cfg, now))):
+        return []
     users = db.session.scalars(
         select(User).where(User.id.in_(expired_user_ids_query(cfg, now)),
                            User.trial_expired_notified_at.is_(None), User.is_blocked.is_(False))
     ).all()
     ids: list[int] = []
     for user in users:
-        subject, text = trial_expired_message(user, cfg)
-        targets = [(NotificationChannel.EMAIL, user.email)] if user.email else []
-        if user.whatsapp_phone:
-            targets.append((NotificationChannel.WHATSAPP, user.whatsapp_phone))
-        for channel, recipient in targets:
-            notif = Notification(
-                user_id=user.id, channel=channel, dedupe_key=f"trial-expired:{user.id}:{channel}",
-                recipient=recipient, subject=subject,
-                body_text=text if channel == NotificationChannel.EMAIL else f"*{subject}*\n\n{text}",
-                created_at=now,
-            )
-            if not channel_configured(channel, cfg):
-                notif.status = NotificationStatus.SKIPPED
-                notif.error = "Canal não configurado no servidor."
-            db.session.add(notif)
-            db.session.flush()
-            if notif.status == NotificationStatus.PENDING:
-                ids.append(notif.id)
+        end = trial_end(user, cfg)
+        too_old = bool(rule and rule.max_age_hours and end and now - end > timedelta(hours=rule.max_age_hours))
+        if not too_old:
+            if rule is not None and rule.template is not None:
+                subject, text = compose(rule, user, cfg, now)
+                targets = targets_for(rule.channel, user)
+            else:
+                subject, text = trial_expired_message(user, cfg)
+                targets = targets_for("both", user)
+            for channel, recipient in targets:
+                notif = build_notification(rule, user, channel, recipient, subject, text,
+                                           f"trial-expired:{user.id}:{channel}", cfg, now)
+                db.session.add(notif)
+                db.session.flush()
+                if notif.status == NotificationStatus.PENDING:
+                    ids.append(notif.id)
         user.trial_expired_notified_at = now
+    if rule is not None:
+        rule.last_run_at = now
     db.session.commit()
     if users:
         log.info("fim do teste avisado para %d usuário(s)", len(users))

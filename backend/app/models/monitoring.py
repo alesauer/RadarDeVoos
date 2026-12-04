@@ -200,6 +200,10 @@ class Notification(db.Model):
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Mensagem da régua de engajamento (área admin > Notificações).
+    engagement_rule_id: Mapped[int | None] = mapped_column(
+        ForeignKey("engagement_rules.id", ondelete="SET NULL"), index=True
+    )
 
     def to_dict(self) -> dict:
         return {

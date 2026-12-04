@@ -71,6 +71,8 @@ class Config:
     # RN011/RN012: % abaixo da média para Excelente, Ótima e Boa (Regular = 0% até a Boa).
     OFFER_CATEGORY_THRESHOLDS = [int(p) for p in (os.getenv("OFFER_CATEGORY_THRESHOLDS") or "30,20,10").split(",") if p.strip()]
     NOTIFY_MIN_PRICE_DROP_PERCENT = float(os.getenv("NOTIFY_MIN_PRICE_DROP_PERCENT") or 5)
+    # Régua de engajamento: intervalo mínimo entre duas mensagens para a mesma pessoa.
+    ENGAGEMENT_MIN_GAP_HOURS = int(os.getenv("ENGAGEMENT_MIN_GAP_HOURS") or 24)
     NOTIFY_MAX_OFFERS = int(os.getenv("NOTIFY_MAX_OFFERS") or 3)
     # Custo da Ignav e teto mensal (0 = sem teto). Alerta em IGNAV_BUDGET_ALERT_PERCENT.
     IGNAV_COST_PER_1000_USD = float(os.getenv("IGNAV_COST_PER_1000_USD") or 2)

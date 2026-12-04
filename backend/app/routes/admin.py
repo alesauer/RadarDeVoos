@@ -297,3 +297,238 @@ def audit_log():
         limit = 100
     return jsonify(entries=admin_service.list_audit(limit, request.args.get("action") or None),
                    actions=admin_service.ACTION_LABELS)
+
+
+# Notificações de engajamento (régua) -----------------------------------------------
+
+
+def _engagement_error(exc):
+    return error(exc.message, 422, code="validation_error", fields=exc.fields)
+
+
+@admin_bp.get("/engagement")
+@jwt_required()
+def engagement_overview():
+    admin = _require_admin()
+    if not admin:
+        return _forbidden()
+    from ..services.engagement import admin_payload
+
+    return jsonify(admin_payload(admin, current_app.config))
+
+
+@admin_bp.get("/engagement/sends")
+@jwt_required()
+def engagement_sends():
+    if not _require_admin():
+        return _forbidden()
+    from ..services.engagement import list_sends
+
+    try:
+        limit = min(int(request.args.get("limit") or 100), 500)
+        rule_id = int(request.args.get("rule_id") or 0) or None
+    except ValueError:
+        limit, rule_id = 100, None
+    return jsonify(sends=list_sends(rule_id, limit))
+
+
+@admin_bp.post("/engagement/rules")
+@jwt_required()
+def engagement_create_rule():
+    admin = _require_admin()
+    if not admin:
+        return _forbidden()
+    from ..models import EngagementRule
+    from ..services.engagement import EngagementError, apply_rule
+
+    data = request.get_json(silent=True) or {}
+    rule = EngagementRule(name="", trigger="", enabled=False, delay_hours=24, max_sends=1,
+                          channel="whatsapp_or_email", send_hour_start=9, send_hour_end=21)
+    try:
+        apply_rule(rule, {"name": "", "trigger": "", "template_id": None, **data}, admin.email)
+    except EngagementError as exc:
+        db.session.rollback()
+        return _engagement_error(exc)
+    db.session.add(rule)
+    db.session.flush()
+    admin_service.audit(admin, "engagement.rule_create", None, {"rule": rule.name, "enabled": rule.enabled})
+    db.session.commit()
+    return jsonify(rule=rule.to_dict()), 201
+
+
+def _rule(rule_id: int):
+    from ..models import EngagementRule
+
+    return db.session.get(EngagementRule, rule_id)
+
+
+@admin_bp.patch("/engagement/rules/<int:rule_id>")
+@jwt_required()
+def engagement_update_rule(rule_id: int):
+    admin = _require_admin()
+    if not admin:
+        return _forbidden()
+    from ..services.engagement import EngagementError, apply_rule
+
+    rule = _rule(rule_id)
+    if rule is None:
+        return error("Regra não encontrada.", 404, code="not_found")
+    try:
+        changes = apply_rule(rule, request.get_json(silent=True) or {}, admin.email)
+    except EngagementError as exc:
+        db.session.rollback()
+        return _engagement_error(exc)
+    if changes:
+        admin_service.audit(admin, "engagement.rule_update", None, {"rule": rule.name, **changes})
+    db.session.commit()
+    return jsonify(rule=rule.to_dict())
+
+
+@admin_bp.delete("/engagement/rules/<int:rule_id>")
+@jwt_required()
+def engagement_delete_rule(rule_id: int):
+    admin = _require_admin()
+    if not admin:
+        return _forbidden()
+    rule = _rule(rule_id)
+    if rule is None:
+        return error("Regra não encontrada.", 404, code="not_found")
+    if rule.is_system:
+        return error("A regra de fim do teste grátis não pode ser excluída; desligue-a se quiser.", 409,
+                     code="system_rule")
+    admin_service.audit(admin, "engagement.rule_delete", None, {"rule": rule.name})
+    db.session.delete(rule)
+    db.session.commit()
+    return "", 204
+
+
+@admin_bp.get("/engagement/rules/<int:rule_id>/preview")
+@jwt_required()
+def engagement_preview(rule_id: int):
+    admin = _require_admin()
+    if not admin:
+        return _forbidden()
+    from ..services.engagement import preview
+
+    rule = _rule(rule_id)
+    if rule is None:
+        return error("Regra não encontrada.", 404, code="not_found")
+    return jsonify(preview(rule, admin, current_app.config))
+
+
+@admin_bp.post("/engagement/rules/<int:rule_id>/test")
+@jwt_required()
+def engagement_test(rule_id: int):
+    """Manda a mensagem da regra para o próprio administrador, na hora."""
+    admin = _require_admin()
+    if not admin:
+        return _forbidden()
+    from ..services.engagement import send_test
+    from ..services.notifications import deliver
+
+    rule = _rule(rule_id)
+    if rule is None:
+        return error("Regra não encontrada.", 404, code="not_found")
+    if rule.template is None:
+        return error("Escolha um template para a regra.", 409, code="no_template")
+    ids = send_test(rule, admin, current_app.config)
+    admin_service.audit(admin, "engagement.test", None, {"rule": rule.name})
+    db.session.commit()
+    results = [deliver(i, current_app.config, max_attempts=1) for i in ids]
+    from ..models import Notification
+
+    notes = [db.session.get(Notification, i) for i in ids]
+    return jsonify(results=[{"channel": n.channel, "recipient": n.recipient, "status": n.status, "error": n.error}
+                            for n in notes], sent=results.count("sent"))
+
+
+@admin_bp.post("/engagement/rules/<int:rule_id>/run")
+@jwt_required()
+def engagement_run(rule_id: int):
+    """Roda a regra agora (fora do horário de envio também) e põe as mensagens na fila."""
+    admin = _require_admin()
+    if not admin:
+        return _forbidden()
+    from ..services.engagement import run_rule
+
+    rule = _rule(rule_id)
+    if rule is None:
+        return error("Regra não encontrada.", 404, code="not_found")
+    if not rule.enabled:
+        return error("Ligue a regra antes de rodar.", 409, code="disabled")
+    ids = run_rule(rule, current_app.config, ignore_window=True)
+    admin_service.audit(admin, "engagement.run", None, {"rule": rule.name, "messages": len(ids)})
+    db.session.commit()
+    if ids:
+        from ..tasks.radars import send_notification
+
+        for notification_id in ids:
+            send_notification.delay(notification_id)
+    return jsonify(queued=len(ids))
+
+
+@admin_bp.post("/engagement/templates")
+@jwt_required()
+def engagement_create_template():
+    admin = _require_admin()
+    if not admin:
+        return _forbidden()
+    from ..models import MessageTemplate
+    from ..services.engagement import EngagementError, apply_template
+
+    data = request.get_json(silent=True) or {}
+    tpl = MessageTemplate(name="", subject="", body="")
+    try:
+        apply_template(tpl, {"name": "", "subject": "", "body": "", **data}, admin.email)
+    except EngagementError as exc:
+        db.session.rollback()
+        return _engagement_error(exc)
+    db.session.add(tpl)
+    db.session.flush()
+    admin_service.audit(admin, "engagement.template_create", None, {"template": tpl.name})
+    db.session.commit()
+    return jsonify(template=tpl.to_dict()), 201
+
+
+@admin_bp.patch("/engagement/templates/<int:template_id>")
+@jwt_required()
+def engagement_update_template(template_id: int):
+    admin = _require_admin()
+    if not admin:
+        return _forbidden()
+    from ..models import MessageTemplate
+    from ..services.engagement import EngagementError, apply_template
+
+    tpl = db.session.get(MessageTemplate, template_id)
+    if tpl is None:
+        return error("Template não encontrado.", 404, code="not_found")
+    try:
+        changes = apply_template(tpl, request.get_json(silent=True) or {}, admin.email)
+    except EngagementError as exc:
+        db.session.rollback()
+        return _engagement_error(exc)
+    if changes:
+        admin_service.audit(admin, "engagement.template_update", None, {"template": tpl.name})
+    db.session.commit()
+    return jsonify(template=tpl.to_dict())
+
+
+@admin_bp.delete("/engagement/templates/<int:template_id>")
+@jwt_required()
+def engagement_delete_template(template_id: int):
+    admin = _require_admin()
+    if not admin:
+        return _forbidden()
+    from ..models import EngagementRule, MessageTemplate
+
+    tpl = db.session.get(MessageTemplate, template_id)
+    if tpl is None:
+        return error("Template não encontrado.", 404, code="not_found")
+    used = db.session.scalars(select(EngagementRule.name).where(EngagementRule.template_id == tpl.id)).all()
+    if used:
+        return error(f"Template em uso pela regra: {', '.join(used)}. Troque o template dela antes.", 409,
+                     code="in_use")
+    admin_service.audit(admin, "engagement.template_delete", None, {"template": tpl.name})
+    db.session.delete(tpl)
+    db.session.commit()
+    return "", 204

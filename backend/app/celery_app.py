@@ -28,7 +28,7 @@ celery = Celery(
     broker=flask_app.config["CELERY_BROKER_URL"],
     backend=flask_app.config["CELERY_RESULT_BACKEND"],
     task_cls=FlaskTask,
-    include=["app.tasks.health", "app.tasks.radars", "app.tasks.billing"],
+    include=["app.tasks.health", "app.tasks.radars", "app.tasks.billing", "app.tasks.engagement"],
 )
 celery.conf.update(
     timezone="America/Sao_Paulo",
@@ -47,6 +47,8 @@ celery.conf.update(
         # Fim do teste grátis: avisa com o link de pagamento (uma vez por pessoa).
         "notify-expired-trials": {"task": "app.tasks.billing.notify_expired_trials", "schedule": 900.0},
         "sync-payments": {"task": "app.tasks.billing.sync_payments", "schedule": crontab(hour=4, minute=15)},
+        # Régua de engajamento (área admin > Notificações): regras ligadas, sem duplicar.
+        "run-engagement-rules": {"task": "app.tasks.engagement.run_engagement_rules", "schedule": 900.0},
         "alert-admins": {"task": "app.tasks.health.alert_admins", "schedule": 300.0},
         "purge-old-data": {
             "task": "app.tasks.radars.purge_old_data",

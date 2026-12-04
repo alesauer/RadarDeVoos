@@ -80,6 +80,10 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "group": "Avisos", "type": "float", "min": 0, "max": 100, "label": "Queda mínima para avisar de novo (%)",
         "help": "Uma oferta já avisada só gera novo aviso se o preço cair pelo menos isso.",
     },
+    "ENGAGEMENT_MIN_GAP_HOURS": {
+        "group": "Avisos", "type": "int", "min": 0, "max": 720, "label": "Intervalo mínimo entre mensagens da régua (h)",
+        "help": "Ninguém recebe duas mensagens de engajamento (área Notificações) dentro desse intervalo. 0 = sem limite.",
+    },
 }
 
 _DEFAULTS_KEY = "_SETTINGS_ENV_DEFAULTS"
