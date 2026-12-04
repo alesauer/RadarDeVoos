@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { api } from '../api'
 
-type Airport = { code: string; name: string; city?: string | null; country?: string | null }
+export type Airport = { code: string; name: string; city?: string | null; country?: string | null }
 
 type Props = {
   label: string
@@ -9,12 +9,15 @@ type Props = {
   onChange: (iata: string) => void
   error?: string
   placeholder?: string
+  name?: string
+  /** Chamado quando a pessoa escolhe um aeroporto da lista (traz a cidade). */
+  onPick?: (airport: Airport) => void
 }
 
 // Enquanto a busca de aeroportos estiver indisponível, o campo aceita o código IATA digitado.
 let searchAvailable = true
 
-export default function AirportInput({ label, value, onChange, error, placeholder }: Props) {
+export default function AirportInput({ label, value, onChange, error, placeholder, name, onPick }: Props) {
   const id = useId()
   const [text, setText] = useState(value)
   const [options, setOptions] = useState<Airport[]>([])
@@ -49,6 +52,7 @@ export default function AirportInput({ label, value, onChange, error, placeholde
   function pick(a: Airport) {
     setText(a.code)
     onChange(a.code)
+    onPick?.(a)
     setOpen(false)
   }
 
@@ -57,6 +61,7 @@ export default function AirportInput({ label, value, onChange, error, placeholde
       <label htmlFor={id}>{label}</label>
       <input
         id={id}
+        name={name}
         value={text}
         onChange={(e) => handleInput(e.target.value)}
         onBlur={() => window.setTimeout(() => setOpen(false), 150)}

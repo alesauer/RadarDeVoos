@@ -85,7 +85,46 @@ def list_radars():
 @radars_bp.get("/limits")
 @jwt_required()
 def limits():
-    return jsonify(radar_limits(current_user_or_404()))
+    user = current_user_or_404()
+    data = radar_limits(user)
+    # Quantos radares ativos a pessoa já tem: o formulário avisa antes de estourar o limite.
+    data["active"] = db.session.scalar(
+        select(func.count(Radar.id)).where(Radar.user_id == user.id, Radar.status == RadarStatus.ACTIVE)
+    ) or 0
+    return jsonify(data)
+
+
+@radars_bp.get("/reference")
+@jwt_required()
+def reference_preview():
+    """Preço de referência de uma rota ainda não salva (usado no formulário de criação)."""
+    current_user_or_404()
+    args = request.args
+    origin = (args.get("origin") or "").strip().upper()
+    destination = (args.get("destination") or "").strip().upper()
+    if len(origin) != 3 or len(destination) != 3 or origin == destination:
+        return jsonify(reference=None)
+    try:
+        departure = datetime.strptime(args.get("departure") or "", "%Y-%m-%d").date()
+        trip_type = args.get("trip_type") or "round_trip"
+        radar = Radar(
+            origin=origin,
+            destination=destination,
+            trip_type=trip_type,
+            departure_start=departure,
+            departure_end=departure,
+            return_start=departure if trip_type == "round_trip" else None,
+            return_end=departure + timedelta(days=60) if trip_type == "round_trip" else None,
+            cabin_class=(args.get("cabin_class") or "economy").lower(),
+            adults=int(args.get("adults") or 1),
+            children=int(args.get("children") or 0),
+            infants_on_lap=int(args.get("infants_on_lap") or 0),
+            checked_bag=args.get("checked_bag") in ("1", "true"),
+        )
+    except (TypeError, ValueError):
+        return jsonify(reference=None)
+    ref = radar_reference(radar, current_app.config)
+    return jsonify(reference=ref.to_dict() if ref else None)
 
 
 @radars_bp.post("")

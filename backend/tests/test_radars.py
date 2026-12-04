@@ -119,3 +119,23 @@ def test_users_cannot_see_each_others_radars(client, login):
 def test_airports_disabled_without_ignav(client, login):
     resp = client.get("/api/v1/airports?q=bel", headers=login())
     assert resp.status_code == 503
+
+
+def test_limits_include_active_count(client, login):
+    h = login()
+    assert client.get("/api/v1/radars/limits", headers=h).get_json()["active"] == 0
+    client.post("/api/v1/radars", json=payload(), headers=h)
+    assert client.get("/api/v1/radars/limits", headers=h).get_json()["active"] == 1
+
+
+def test_reference_preview_for_unsaved_route(client, login):
+    h = login()
+    url = f"/api/v1/radars/reference?origin=CNF&destination=MCO&departure={d(60)}&trip_type=round_trip&adults=2"
+    resp = client.get(url, headers=h)
+    assert resp.status_code == 200
+    ref = resp.get_json()["reference"]
+    assert ref is not None and ref["observations"] == 0 and ref["average"] is None
+    # Rota incompleta ou data inválida: sem referência, sem erro.
+    assert client.get("/api/v1/radars/reference?origin=CNF", headers=h).get_json()["reference"] is None
+    bad = client.get("/api/v1/radars/reference?origin=CNF&destination=MCO&departure=xx", headers=h)
+    assert bad.get_json()["reference"] is None
