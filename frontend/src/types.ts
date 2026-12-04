@@ -200,6 +200,7 @@ export type Subscription = {
   current_period_end: string | null
   cancel_at_period_end: boolean
   has_customer: boolean
+  trial_days: number
   max_active: number
   free_max_active: number
   pro_max_active: number

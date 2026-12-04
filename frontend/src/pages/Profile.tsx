@@ -70,7 +70,7 @@ function PlanCard() {
       if (result === 'ok' && d.subscription.plan !== 'pro' && tries++ < 10) timer = window.setTimeout(load, 2000)
     }).catch(() => {})
     load()
-    if (result === 'ok') setMsg({ ok: true, text: 'Pagamento recebido! Seu plano Pro é liberado em instantes.' })
+    if (result === 'ok') setMsg({ ok: true, text: 'Tudo certo! Seu plano Pro é liberado em instantes.' })
     if (result === 'cancelada') setMsg({ ok: false, text: 'Assinatura não concluída. Nada foi cobrado.' })
     if (result) { params.delete('assinatura'); setParams(params, { replace: true }) }
     return () => window.clearTimeout(timer)
@@ -98,18 +98,20 @@ function PlanCard() {
       {msg && <p className={`notice ${msg.ok ? 'notice-ok' : ''}`} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
       {pro ? (
         <>
-          <p><strong>Pro</strong>{sub.status === 'past_due' ? ' · pagamento pendente' : ''}: até {sub.max_active} radares ativos.</p>
-          {end && <p className="muted small">{sub.cancel_at_period_end ? `Cancelado: o Pro vale até ${end}. Depois os radares acima de ${sub.free_max_active} são pausados.` : `Renova em ${end}.`}</p>}
+          <p><strong>Pro</strong>{sub.status === 'past_due' ? ' · pagamento pendente' : sub.status === 'trialing' ? ' · teste grátis' : ''}: até {sub.max_active} radares ativos.</p>
+          {end && <p className="muted small">{sub.cancel_at_period_end
+            ? `Cancelado: o Pro vale até ${end}. Depois os radares acima de ${sub.free_max_active} são pausados.`
+            : sub.status === 'trialing' ? `Teste grátis até ${end}. A primeira cobrança é nesse dia; cancele antes se não quiser continuar.` : `Renova em ${end}.`}</p>}
           {sub.status === 'past_due' && <p className="muted small">Não conseguimos cobrar o cartão. Atualize a forma de pagamento para não perder o Pro.</p>}
         </>
       ) : (
         <>
           <p><strong>Grátis</strong>: até {sub.max_active} radares ativos.</p>
-          {sub.enabled && <p className="muted small">Com o Pro você monitora até {sub.pro_max_active} radares ao mesmo tempo. Pagamento seguro pelo Stripe; cancele quando quiser.</p>}
+          {sub.enabled && <p className="muted small">Com o Pro você monitora até {sub.pro_max_active} radares ao mesmo tempo.{sub.trial_days > 0 ? ` Teste grátis por ${sub.trial_days} dias: o cartão só é cobrado depois, e dá para cancelar antes sem pagar nada.` : ''} Pagamento seguro pelo Stripe; cancele quando quiser.</p>}
         </>
       )}
       <div className="radar-actions">
-        {!pro && sub.enabled && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => go('/v1/billing/checkout')}>Assinar o Pro</button>}
+        {!pro && sub.enabled && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => go('/v1/billing/checkout')}>{sub.trial_days > 0 ? `Testar o Pro grátis por ${sub.trial_days} dias` : 'Assinar o Pro'}</button>}
         {sub.has_customer && (pro || sub.status) && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => go('/v1/billing/portal')}>Gerenciar assinatura</button>}
       </div>
     </section>

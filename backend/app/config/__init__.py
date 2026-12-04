@@ -111,6 +111,8 @@ class Config:
     STRIPE_PRICE_ID_PRO = os.getenv("STRIPE_PRICE_ID_PRO", "").strip()
     #: Radares ativos de quem assina o Pro (o limite individual na ficha do usuário ainda vale mais).
     STRIPE_PRO_MAX_ACTIVE_RADARS = int(os.getenv("STRIPE_PRO_MAX_ACTIVE_RADARS") or 10)
+    #: Dias de teste grátis na primeira assinatura (0 = sem teste). Depois o cartão é cobrado.
+    STRIPE_TRIAL_DAYS = int(os.getenv("STRIPE_TRIAL_DAYS") or 7)
 
     # E-mails com acesso de administrador (consumo da Ignav), separados por vírgula.
     ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()]

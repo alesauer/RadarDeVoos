@@ -76,6 +76,13 @@ def effective_max_active(user: User | None, cfg: Mapping[str, Any]) -> int:
     return free
 
 
+def trial_days_for(user: User, cfg: Mapping[str, Any]) -> int:
+    """Teste grátis só na primeira assinatura: quem já teve uma vai direto para a cobrança."""
+    if user.stripe_subscription_id:
+        return 0
+    return max(int(cfg.get("STRIPE_TRIAL_DAYS") or 0), 0)
+
+
 def _iso(value: datetime | None) -> str | None:
     if value is None:
         return None
@@ -93,6 +100,7 @@ def subscription_summary(user: User, cfg: Mapping[str, Any]) -> dict:
         "current_period_end": _iso(user.subscription_current_period_end),
         "cancel_at_period_end": bool(user.subscription_cancel_at_period_end),
         "has_customer": bool(user.stripe_customer_id),
+        "trial_days": trial_days_for(user, cfg),
         "max_active": effective_max_active(user, cfg),
         "free_max_active": int(cfg["RADAR_MAX_ACTIVE_PER_USER"]),
         "pro_max_active": max(int(cfg.get("STRIPE_PRO_MAX_ACTIVE_RADARS") or 0), int(cfg["RADAR_MAX_ACTIVE_PER_USER"])),
@@ -181,12 +189,19 @@ def create_checkout_url(user: User, cfg: Mapping[str, Any]) -> str:
     if has_pro(user):
         raise BillingError("Você já assina o Pro. Use \"Gerenciar assinatura\" para alterar.", 409, "already_subscribed")
     app_url = cfg["APP_URL"].rstrip("/")
+    subscription_data: dict[str, Any] = {"metadata": {"user_id": str(user.id)}}
+    trial = trial_days_for(user, cfg)
+    if trial:
+        # O cartão é pedido já no Checkout; sem forma de pagamento no fim do teste, cancela.
+        subscription_data["trial_period_days"] = trial
+        subscription_data["trial_settings"] = {"end_behavior": {"missing_payment_method": "cancel"}}
     session = stripe_create_checkout(cfg, {
         "mode": "subscription",
         "customer": _ensure_customer(user, cfg),
         "client_reference_id": str(user.id),
         "line_items": [{"price": cfg["STRIPE_PRICE_ID_PRO"], "quantity": 1}],
-        "subscription_data": {"metadata": {"user_id": str(user.id)}},
+        "payment_method_collection": "always",
+        "subscription_data": subscription_data,
         "allow_promotion_codes": True,
         "locale": "pt-BR",
         "success_url": f"{app_url}/perfil?assinatura=ok",

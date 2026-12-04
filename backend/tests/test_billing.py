@@ -74,6 +74,8 @@ def test_checkout_creates_customer_and_session(app, client, login, stripe_on):
     params = calls["checkout"][0]
     assert params["mode"] == "subscription" and params["line_items"][0]["price"] == "price_pro"
     assert params["success_url"] == "https://radar.test/perfil?assinatura=ok"
+    assert params["subscription_data"]["trial_period_days"] == 7
+    assert params["payment_method_collection"] == "always"
     user = db.session.scalar(db.select(User))
     assert user.stripe_customer_id == f"cus_{user.id}" and params["customer"] == user.stripe_customer_id
     # Segunda vez reaproveita o cliente.
@@ -156,3 +158,22 @@ def test_unknown_user_and_unhandled_events_are_acknowledged(client, login, strip
     assert send(client, {"id": "e1", "type": "customer.subscription.updated",
                          "data": {"object": subs["sub_x"]}}).status_code == 200
     assert send(client, {"id": "e2", "type": "charge.succeeded", "data": {"object": {}}}).status_code == 200
+
+
+def test_trial_only_on_first_subscription(app, client, login, stripe_on):
+    calls, subs = stripe_on
+    h = login()
+    assert client.get("/api/v1/billing", headers=h).get_json()["subscription"]["trial_days"] == 7
+    client.post("/api/v1/billing/checkout", headers=h)
+    user = db.session.scalar(db.select(User))
+    subs["sub_t"] = sub_obj("sub_t", user.stripe_customer_id, "trialing", user.id)
+    send(client, {"id": "e", "type": "customer.subscription.created", "data": {"object": subs["sub_t"]}})
+    sub = client.get("/api/v1/billing", headers=h).get_json()["subscription"]
+    assert sub["plan"] == "pro" and sub["status"] == "trialing"
+
+    subs["sub_t"] = sub_obj("sub_t", user.stripe_customer_id, "canceled", user.id)
+    send(client, {"id": "e2", "type": "customer.subscription.deleted", "data": {"object": subs["sub_t"]}})
+    sub = client.get("/api/v1/billing", headers=h).get_json()["subscription"]
+    assert sub["plan"] == "free" and sub["trial_days"] == 0
+    client.post("/api/v1/billing/checkout", headers=h)
+    assert "trial_period_days" not in calls["checkout"][-1]["subscription_data"]
